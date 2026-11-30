@@ -189,12 +189,9 @@ perdas em dados reais, e não há execução automática a cada mudança (sem in
 
 O código é mantido como produziu os dados e os modelos (capítulo 12, seção 12.7); os pontos abaixo não afetam os resultados.
 
-- **`pipeline_test.py`, na raiz, está quebrado:** importa `src.pipeline.steps.cellpose_step`, `marker_step` e
-  `segmentation_step`, que foram movidos ou removidos.
 - **Chaves sem efeito em `configs/datasets.yml`:** `train_split`, `loader_config` e `preprocessing` (tamanho 256², normalização,
   aumentação) não são lidas por nenhum código de treino; sugerem comportamentos que não existem.
-- **Arquivos gerados versionados:** há `.pyc` em `src/**/__pycache__/` e a pasta `src/cell_fuzzy_seg.egg-info/` no git, apesar do
-  `.gitignore`.
+- **Arquivos gerados versionados:** a pasta `src/cell_fuzzy_seg.egg-info/`, gerada pela instalação do pacote, está no git.
 - **Código sem uso:** `ModelPipeline`, os métodos `save_all`, `save_segmentation`, `save_markers`, `save_overlay`, `save_rgba` e
   `_colorize` do `OutputWriter` (só `save_preprocessed` é usado), `to_uint8_rgb` e `RMSEAccuracy`.
 - **Chave `segmentation` com dois significados** (seção A.3).
