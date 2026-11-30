@@ -6,6 +6,15 @@ congelada (ScribblePrompt-UNet) transforma esses marcadores na segmentação fin
 atravessando a rede congelada. O trabalho segue a ideia de aprendizado de marcadores de Fonseca (2026), sem a camada de
 segmentação hierárquica usada lá.
 
+## Documentação
+
+- [docs/](docs/README.md): documentação completa do projeto, do domínio e dos dados ao método, ao protocolo de avaliação e
+  aos resultados. O [apêndice A](docs/a-implementacao.md) descreve a organização do código e como rodar.
+- [docs/resultados/](docs/resultados/): resultados versionados de cada experimento (configuração, métricas por imagem,
+  resumos pareados contra o Cellpose e figuras).
+- [notebooks/](notebooks/README.md): pré-processamento, experimentos e análises.
+- [data_source/](data_source/README.md): origem, licença e alterações dos dados.
+
 ## Licença
 
 - **Código:** licença MIT ([LICENSE](LICENSE)).

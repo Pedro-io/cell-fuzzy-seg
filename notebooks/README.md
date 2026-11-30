@@ -17,10 +17,10 @@ Notebooks de treino da MarkerNet com a rede final congelada (ScribblePrompt). To
 1. **Notebooks de experimento** (um por configuração): só a **validação cruzada** em 5 *folds* nas 37 imagens de treino, sempre
    ao lado do Cellpose. Cada *fold* treina um modelo novo, guarda a melhor época e grava o modelo (no Colab, em
    `MyDrive/cell-fuzzy-models/<experimento>/fold<k>.pt`). A figura mostra imagens da validação, cada uma prevista pelo modelo
-   do *fold* em que ficou de fora. **O teste não é carregado.** Resultados em `docs/estudo/resultados/<experimento>/`.
+   do *fold* em que ficou de fora. **O teste não é carregado.** Resultados em `docs/resultados/<experimento>/`.
 2. **`experimento_final.ipynb`:** depois de escolher a configuração **só pela validação cruzada**, treina-a com as 37 imagens
    (pelo número de épocas registrado na validação dela) e avalia as 14 de teste **uma única vez**. Confere que a configuração
-   copiada é a mesma do experimento escolhido. Resultados em `docs/estudo/resultados/final_<experimento>/`.
+   copiada é a mesma do experimento escolhido. Resultados em `docs/resultados/final_<experimento>/`.
 
 | Notebook | Experimento |
 |---|---|
@@ -45,7 +45,7 @@ Todos usam a mesma configuração de treino (só a perda e o negativo mudam) e p
 ### `experiments/legado/`
 
 Experimentos já rodados que **não seguem a estrutura atual**: avaliam o teste no fim e não gravam os modelos. A primeira célula
-de cada um diz o que falta, o resultado e o que se aprendeu. Os resultados continuam em `docs/estudo/resultados/<nome>/`.
+de cada um diz o que falta, o resultado e o que se aprendeu. Os resultados continuam em `docs/resultados/<nome>/`.
 
 | Notebook | Experimento | Validação / teste (Cellpose 0,845 / 0,837) |
 |---|---|---|
@@ -54,8 +54,8 @@ de cada um diz o que falta, o resultado e o que se aprendeu. Os resultados conti
 | `base_negativo.ipynb` | Dice + TV com o negativo do Cellpose | 0,808 / 0,803 |
 
 > Os experimentos 1 a 6, anteriores ao módulo de treino, estão no histórico do git (por exemplo,
-> `git show df0a30f:notebooks/experiments/experiment_4.ipynb`); os resultados e a análise deles estão em
-> `docs/estudo/06-experimentos.md`.
+> `git show df0a30f:notebooks/experiments/experiment_4.ipynb`). Eles usavam o GT antigo e não são comparáveis aos
+> números atuais.
 
 Os experimentos dependem dos dados gerados por `preprocessing/preprocessamento_monuseg_persistido.ipynb`.
 
@@ -77,14 +77,15 @@ Análises exploratórias, inspeção de dados e validações pontuais (não faze
 | `analise_image.ipynb` | Análise de imagens do MoNuSeg. |
 | `groud_truth_monuseg.ipynb` | Inspeção das anotações (XML → máscara) do ground truth. |
 | `inspecao_pipeline.ipynb` | **Conferência antes de um treino longo:** lê uma imagem do disco, mostra as entradas, monta o pipeline do experimento-base (MarkerUNet + ScribblePrompt no modo `positive`, 256²), confere gradiente, congelamento e scribbles, e faz um teste de sobreajuste nessa imagem, com o Cellpose ao lado. Roda em CPU (~3 min). |
-| `oraculo_negativo.ipynb` | **Oráculo com negativo do Cellpose** (sem treino): marcadores do GT e do Cellpose × canais negativos (zero, complemento, fundo do Cellpose denso e esparso, fundo do GT) × 128²/256² × limiar de saída × recorte pelo Cellpose, com as imagens em 20× separadas; resultados em `docs/estudo/resultados/oraculo_negativo/`. Roda em CPU (~20 min). |
+| `oraculo_negativo.ipynb` | **Oráculo com negativo do Cellpose** (sem treino): marcadores do GT e do Cellpose × canais negativos (zero, complemento, fundo do Cellpose denso e esparso, fundo do GT) × 128²/256² × limiar de saída × recorte pelo Cellpose, com as imagens em 20× separadas; resultados em `docs/resultados/oraculo_negativo/`. Roda em CPU (~20 min). |
 | `oraculo_resolucao.ipynb` | **Oráculo de resolução** (sem treino): marcadores do GT (GT inteiro, miolo, centros) × negativo (zero, fundo do Cellpose) × entrada do ScribblePrompt — imagem inteira em 256², 512² e 1024² ou **blocos sobrepostos** (128 → 128², 256 → 256², 256 → 128²) combinados com janela de Hann; imagens em 20× separadas. Mostra tudo no notebook; salvar é opcional. Com GPU, poucos minutos. |
 | `diagnostico_marcadores.ipynb` | **Diagnóstico dos marcadores aprendidos:** treina o experimento-base nos 5 *folds*, guarda o melhor modelo de cada um e, sem retreinar, testa nas 37 imagens de treino o limiar de saída, o marcador binarizado e o negativo do Cellpose; mede onde cai o marcador, onde ficam os falsos positivos e quantos núcleos a saída funde. Mostra tudo no notebook; salvar é opcional. Precisa de GPU (~40 min numa T4). |
 | `testes_pos_treino.ipynb` | **Testes depois do treino**, sem retreinar: carrega os modelos dos *folds* de um experimento (padrão `recortes_negativo`) e compara, nas 37 imagens, a base com a interação iterativa do ScribblePrompt (2 e 3 passadas, `mask_input`) e com um negativo entre núcleos vizinhos do Cellpose. Mostra tudo no notebook; salvar é opcional. Precisa de GPU. |
 | `testes_pos_treino_2.ipynb` | **Configurações externas à MarkerUNet**, sem retreinar, com os modelos dos *folds* de `recortes_negativo`: faixa livre do negativo do Cellpose (1, 2, 5 px), τ do canal positivo (0,3, 0,4, 0,6), sobreposição dos blocos (1/2), entrada do ScribblePrompt (160², 192²) e TTA (8 rotações e espelhamentos), um fator por vez contra a base, e depois a combinação dos que vencerem (Δ > 0, maioria das imagens melhorando, Wilcoxon p < 0,05). Mostra tudo no notebook; salvar é opcional. Precisa de GPU. |
 | `testes_pos_treino_3.ipynb` | **Fechamento morfológico dos marcadores** (dilatação seguida de erosão por um disco de 1, 2, 3 e 5 px, `MarkerClosingStep`) antes do ScribblePrompt, sem retreinar, com os modelos de `recortes_negativo` e a melhor inferência (faixa do negativo 2 px, sobreposição 1/2, TTA). Mede a segmentação (pareada contra o raio 0) e a editabilidade do marcador (componentes, fragmentos, buracos, regiões do GT partidas ou unidas), com uma figura do marcador cru e fechado. Mostra tudo no notebook; salvar é opcional. Precisa de GPU. |
 | `editabilidade_experimentos.ipynb` | **Editabilidade dos marcadores** de `recortes_negativo`, `recortes_negativo_dmap` e `recortes_negativo_bce`, sem retreinar: Dice (como foi treinado, melhor inferência e melhor inferência com fechamento de 3 px, pareado contra o `recortes_negativo`) e editabilidade do marcador (área, componentes, fragmentos, buracos, regiões do GT partidas ou unidas; `src/evaluation/editability.py`) com fechamento de 0, 2 e 3 px, e figura dos três marcadores na mesma região. Mostra tudo no notebook; salvar é opcional. Precisa de GPU (~20 min). |
-| `cellpose_parametros.ipynb` | Teste do diâmetro e dos limiares do Cellpose nas 37 imagens de treino; resultados em `docs/estudo/resultados/`. Precisa de GPU. |
+| `figuras_metodologia.ipynb` | **Figuras da metodologia:** uma imagem de treino atravessando o pipeline final, prevista pelo modelo do *fold* em que ficou de fora (sem treino e sem o teste): imagem, GT, Cellpose, canal negativo e a faixa livre, recorte de 256 px nos 4 canais, marcador cru e fechado, entrada do ScribblePrompt em 128², saída, blocos com janela de Hann e segmentação final. Cada painel vira um PNG sem título em `docs/figuras/metodologia/<id>/`, com legenda sugerida no notebook. Roda em CPU em poucos minutos. |
+| `cellpose_parametros.ipynb` | Teste do diâmetro e dos limiares do Cellpose nas 37 imagens de treino; resultados em `docs/resultados/`. Precisa de GPU. |
 
 ### `exploration/legado/`
 

@@ -5,7 +5,7 @@ cada perda do projeto mede, por que ela foi usada, o que ela fez nos experimento
 
 Notação: $\hat{y}$ é a segmentação final, com valores em $[0,1]$ (a saída do ScribblePrompt depois da sigmoide); $y$ é o ground
 truth binário (1 no núcleo, 0 no fundo); $m$ é o marcador produzido pela MarkerUNet; as somas correm sobre os pixels. Todos os
-termos estão em [src/losses/](../../src/losses/).
+termos estão em [src/losses/](../src/losses/).
 
 ## 8.1 O que é uma perda, em poucas palavras
 
@@ -27,12 +27,12 @@ $$
 
 Os termos de segmentação dizem "a saída final tem de parecer com o ground truth". Os termos sobre o marcador dizem "o marcador
 tem de ter tal forma". Cada termo é um objeto com o seu peso, e o experimento monta a lista no notebook
-([LossComposer](../../src/losses/loss_composer.py), [terms.py](../../src/losses/terms.py)).
+([LossComposer](../src/losses/loss_composer.py), [terms.py](../src/losses/terms.py)).
 
 **Onde cada termo olha.** O caminho do marcador até a segmentação tem três etapas depois da MarkerUNet: o fechamento morfológico
 (quando usado), o corte em $\tau$ que transforma o marcador no canal positivo e o ScribblePrompt (capítulos 4 e 7). Os termos de
 segmentação olham a saída do ScribblePrompt; os termos do marcador olham o marcador **cru**, antes do fechamento e do corte
-([trainer.py](../../src/training/trainer.py), `_compute_loss`, que entrega `markers` aos termos). Isso tem uma consequência: um
+([trainer.py](../src/training/trainer.py), `_compute_loss`, que entrega `markers` aos termos). Isso tem uma consequência: um
 termo do marcador "vê" valores que o ScribblePrompt nunca recebe, porque tudo abaixo de $\tau = 0{,}5$ vira zero no corte.
 
 ## 8.2 Perdas sobre a segmentação
@@ -41,7 +41,7 @@ termo do marcador "vê" valores que o ScribblePrompt nunca recebe, porque tudo a
 
 O Dice da avaliação (capítulo 1, seção 1.6) conta pixels de uma máscara binária, e contar pixels não tem gradiente. O Dice
 suave usa as probabilidades no lugar das contagens, com os quadrados no denominador, como proposto na V-Net
-(Milletari et al., 2016, seção 3) ([soft_dice_loss.py](../../src/losses/soft_dice_loss.py)):
+(Milletari et al., 2016, seção 3) ([soft_dice_loss.py](../src/losses/soft_dice_loss.py)):
 
 $$
 L_{Dice} = 1 - \frac{2 \sum \hat{y}\, y + \epsilon}{\sum \hat{y}^2 + \sum y^2 + \epsilon}
@@ -70,7 +70,7 @@ O que o exemplo mostra:
 ### Entropia cruzada binária (BCE)
 
 A BCE mede, pixel a pixel, a "surpresa" de cada predição diante da resposta certa, e tira a média sobre todos os pixels
-([bce_loss.py](../../src/losses/bce_loss.py)):
+([bce_loss.py](../src/losses/bce_loss.py)):
 
 $$
 L_{BCE} = -\frac{1}{N} \sum \big[\, y \log \hat{y} + (1 - y) \log (1 - \hat{y}) \,\big]
@@ -92,9 +92,7 @@ do Dice suave, que olha a sobreposição das regiões.
 
 **Por que foi testada.** Nos recortes com o canal de fundo do Cellpose, o pipeline já passava o Cellpose em revocação, e faltava
 precisão: a borda prevista ficava "borrada" e inchada (capítulo 11). A ideia era que a BCE, punindo cada pixel de fundo com
-probabilidade alta, afinasse essa borda ([09-correcoes-pontuais.md §18.21](../estudo/09-correcoes-pontuais.md)). Hipótese a
-conferir: o Dice somado à entropia cruzada é a perda usada pelo nnU-Net na versão publicada (Isensee et al., 2021); a versão de
-2018 em `docs/papers/` descreve só o Dice.
+probabilidade alta, afinasse essa borda.
 
 **O que aconteceu.** `recortes_negativo_bce` (Dice + BCE com peso 1): 0,8335 na validação cruzada, contra 0,8350 sem a BCE
 (−0,002, pior em 26 de 37 imagens, $p = 0{,}008$). O marcador ficou mais picotado: sem fechamento, 91% dos núcleos têm o marcador
@@ -102,8 +100,8 @@ partido em mais de um pedaço (capítulo 11). A BCE não melhorou a precisão.
 
 ### RMSE
 
-A raiz do erro quadrático médio entre $\hat{y}$ e $y$ ([rmse_loss.py](../../src/losses/rmse_loss.py)), sugerida pelo orientador.
-Como a BCE, olha cada pixel. A regra adotada é usar o Dice ou o RMSE, nunca os dois (capítulo 12). O experimento só com RMSE não
+A raiz do erro quadrático médio entre $\hat{y}$ e $y$ ([rmse_loss.py](../src/losses/rmse_loss.py)).
+Como a BCE, olha cada pixel. A regra adotada é usar o Dice ou o RMSE, nunca os dois (capítulo 12, seção 12.6). O experimento só com RMSE não
 foi rodado.
 
 ## 8.3 Perdas sobre o marcador
@@ -111,11 +109,10 @@ foi rodado.
 Estas perdas vêm da tese (Fonseca, 2026, seção 5.3). Lá, o objetivo delas é deixar o marcador **fácil de editar por uma
 pessoa**: pequeno, longe da borda do objeto, com poucos componentes e suave, parecido com um traço que alguém desenharia. Elas não
 existem para melhorar a segmentação; quem expande o marcador pequeno até o objeto inteiro é o FMBS. Por isso, neste trabalho elas
-são julgadas pela editabilidade do marcador, com o Dice como restrição (não pode piorar) (capítulo 11; 09 §18.25).
+são julgadas pela editabilidade do marcador, com o Dice como restrição (não pode piorar) (capítulo 11).
 
 As três dividem por uma medida do ground truth, para que o valor não dependa do tamanho dos objetos. A tabela abaixo dá a escala
-de cada termo, com peso 1, para dois marcadores binários medidos nos dados (lotes de 4 imagens inteiras;
-[09-correcoes-pontuais.md §18.13](../estudo/09-correcoes-pontuais.md)):
+de cada termo, com peso 1, para dois marcadores binários medidos nos dados (lotes de 4 imagens inteiras):
 
 | Termo | Marcador do tamanho do núcleo | Marcador só no miolo (cerca de 1/3 da área) |
 |---|---|---|
@@ -129,7 +126,7 @@ $$
 L_{size} = \frac{\sum m}{\sum y}
 $$
 
-([object_size_loss.py](../../src/losses/object_size_loss.py); tese, equação 5.5.) É a "massa" do marcador dividida pela área dos
+([object_size_loss.py](../src/losses/object_size_loss.py); tese, equação 5.5.) É a "massa" do marcador dividida pela área dos
 núcleos: vale cerca de 1 para um marcador que cobre os núcleos inteiros e cai à medida que ele encolhe. Sozinho, seria mínimo com
 o marcador vazio; quem impede isso é a perda de segmentação, porque sem marcador não há segmentação.
 
@@ -146,17 +143,16 @@ $$
 L_{Dmap} = \frac{\sum m \cdot D}{\sum y}, \qquad D = 1 - \frac{EDT}{\max EDT}
 $$
 
-([distance_map_loss.py](../../src/losses/distance_map_loss.py); tese, equações 5.6 e 5.7.) $EDT$ é a distância de cada pixel ao
+([distance_map_loss.py](../src/losses/distance_map_loss.py); tese, equações 5.6 e 5.7.) $EDT$ é a distância de cada pixel ao
 fundo mais próximo. O mapa $D$ funciona como uma "tabela de preços" para o marcador: vale 0 no ponto mais interno de cada
 núcleo, cresce até perto de 1 na borda e vale 1 no fundo. Marcar o centro sai quase de graça; marcar a borda ou o fundo custa
 caro. Numa célula redonda, $D$ cresce em linha reta do centro até a borda.
 
 O mapa é calculado **por núcleo**, a partir da máscara por instância, uma vez na preparação dos dados
-([compute_instance_distance_map](../../src/pipeline/steps/preprocessing/distance_map_step.py)):
+([compute_instance_distance_map](../src/pipeline/steps/preprocessing/distance_map_step.py)):
 
 - o máximo da normalização é o de cada núcleo, não o da imagem. Com o máximo da imagem, o centro de um núcleo pequeno teria
-  preço alto, como se fosse borda: medido assim, 43,5% dos núcleos do treino tinham o centro acima de 0,5; por núcleo, nenhum
-  ([08-pendencias.md, PD-06](../estudo/08-pendencias.md#pd-06));
+  preço alto, como se fosse borda: medido assim, 43,5% dos núcleos do treino tinham o centro acima de 0,5; por núcleo, nenhum;
 - núcleos que se tocam são tratados separadamente: a fronteira entre dois núcleos conta como borda dos dois, o que o GT binário
   não permitiria;
 - a borda da imagem não conta como fundo: num núcleo cortado pela borda, o centro verdadeiro provavelmente está do lado de fora.
@@ -172,7 +168,7 @@ $$
 L_{TV} = \frac{\sum_{j,k} \lvert m_{j+1,k} - m_{j,k} \rvert + \lvert m_{j,k+1} - m_{j,k} \rvert}{\sqrt{\sum y}}
 $$
 
-([total_variation_loss.py](../../src/losses/total_variation_loss.py); tese, equação 5.8.) Soma o quanto o marcador muda de um
+([total_variation_loss.py](../src/losses/total_variation_loss.py); tese, equação 5.8.) Soma o quanto o marcador muda de um
 pixel para o vizinho. Um marcador binário paga, em essência, o comprimento do seu contorno; um marcador com ruído paga muito; e um
 **campo constante paga zero**, qualquer que seja o valor.
 
@@ -203,13 +199,12 @@ não sabe que o fechamento vai emendar os pedaços; regularizar o marcador fecha
 
 ## 8.4 Termos que não estão na tese
 
-Sugeridos pelo orientador, implementados e fora dos experimentos:
+Dois termos estão implementados e ficaram fora dos experimentos:
 
-- **Borda da imagem** ([border_loss.py](../../src/losses/border_loss.py)): cobra a massa do marcador numa faixa de 50 px junto às
+- **Borda da imagem** ([border_loss.py](../src/losses/border_loss.py)): cobra a massa do marcador numa faixa de 50 px junto às
   bordas da imagem, dividida pelo número total de pixels. A faixa cobre 19% da área da imagem e, com a rasterização anterior do GT,
-  16 a 17% dos pixels de núcleo, que o termo empurraria para ficar sem marcador
-  ([08-pendencias.md, PD-41](../estudo/08-pendencias.md#pd-41)). O motivo original do termo não é conhecido.
-- **Não muito fino** ([not_too_thin_loss.py](../../src/losses/not_too_thin_loss.py)): compara o marcador com uma abertura
+  16 a 17% dos pixels de núcleo, que o termo empurraria para ficar sem marcador.
+- **Não muito fino** ([not_too_thin_loss.py](../src/losses/not_too_thin_loss.py)): compara o marcador com uma abertura
   morfológica dele e cobra as partes finas que a abertura removeria. Nunca foi usado.
 
 ## 8.5 Pesos usados
@@ -247,7 +242,7 @@ fixa do ScribblePrompt, não uma perda. As lições abaixo explicam por que as r
    expandir até a borda do núcleo, nem menos nem mais. Encolher além disso (Size, Dmap) troca revocação por precisão ou deixa
    núcleos sem marcador; aumentar além disso faz a camada vazar. O ponto de equilíbrio depende da resolução da entrada do
    ScribblePrompt (capítulo 10). Na tese é diferente: o FMBS expande qualquer marcador até o objeto, e marcadores pequenos não
-   custam nada à segmentação ([08-pendencias.md, PD-40](../estudo/08-pendencias.md#pd-40), leitura transversal).
+   custam nada à segmentação.
 2. **Com o canal de fundo, o marcador pesa menos.** No `recortes_negativo_dmap`, o marcador mudou muito e a segmentação quase não
    mudou: quem desenha a borda e o fundo é o canal de fundo com o ScribblePrompt.
 3. **Termos que valem zero num marcador sem informação podem apagá-lo.** O TV achatou o marcador quando o Dice parou de depender
@@ -262,7 +257,7 @@ fixa do ScribblePrompt, não uma perda. As lições abaixo explicam por que as r
 ## 8.7 Como ler as perdas no log de treino
 
 Durante o treino, o notebook imprime uma linha a cada 10 épocas
-([training_loop.py](../../src/training/training_loop.py), `_log_epoch`):
+([training_loop.py](../src/training/training_loop.py), `_log_epoch`):
 
 ```
 [TrainingLoop] Epoch 20/200 | train_loss=0.3445 | val_loss=0.3730 | val_dice=0.8189 | best_dice=0.8189 | best_epoch=20
@@ -272,7 +267,7 @@ Durante o treino, o notebook imprime uma linha a cada 10 épocas
 |---|---|
 | `train_loss` | a perda total (a soma ponderada de todos os termos), média dos lotes de treino da época; no modo por recortes, calculada sobre os recortes |
 | `val_loss` | a mesma perda total nas imagens de validação do *fold* |
-| `val_dice` | o Dice binarizado em 0,5, média por imagem da validação; é o critério que escolhe a melhor época ([best_model_callback.py](../../src/training/callbacks/best_model_callback.py)) |
+| `val_dice` | o Dice binarizado em 0,5, média por imagem da validação; é o critério que escolhe a melhor época ([best_model_callback.py](../src/training/callbacks/best_model_callback.py)) |
 | `best_dice`, `best_epoch` | o melhor `val_dice` até aqui e a época em que ele ocorreu |
 
 Quando o treino para, aparece também `[BestModelCallback] 20 validações sem melhora; melhor Dice ... na época ...`.
@@ -288,32 +283,21 @@ treino fosse pior que o outro por isso (`curvas.csv` de cada experimento).
   imagens de treino. A parada antecipada pela `val_dice` protege contra isso (capítulo 9).
 - **O valor de cada termo não aparece no log.** O laço de treino guarda a média de cada termo por época na memória (`train_terms`
   e `val_terms` no histórico), mas não as imprime, e o arquivo `curvas.csv` dos resultados guarda só a perda total e o Dice de
-  validação ([kfold.py](../../src/training/kfold.py), [report.py](../../src/evaluation/report.py)). Para saber quanto o Size ou o
-  Dmap pesaram num experimento, hoje é preciso refazer a conta com os modelos gravados.
+  validação ([kfold.py](../src/training/kfold.py), [report.py](../src/evaluation/report.py)). Para saber quanto o Size ou o
+  Dmap pesaram num experimento, é preciso refazer a conta com os modelos gravados.
 
 ## 8.8 Detalhes de implementação
 
 - **Normalização pelo lote.** $L_{size}$, $L_{Dmap}$ e $L_{TV}$ somam o marcador e o GT do lote inteiro antes de dividir. Na
   tese, a normalização é por objeto. A diferença dá mais peso às imagens ou recortes com mais núcleos no lote; o efeito não foi
-  medido ([08-pendencias.md, PD-12](../estudo/08-pendencias.md#pd-12)).
+  medido.
 - **Lote sem núcleo.** Com recortes, um lote pode não ter nenhum pixel de núcleo. O denominador de $L_{Dmap}$ e de $L_{TV}$ é
   limitado a no mínimo 1 para não dividir por zero; $L_{size}$ passa a valer a massa do marcador.
 - **Valores no histórico.** Cada termo já sai multiplicado pelo seu peso; a perda total é a soma deles.
 
-## Para o artigo
-
-- **Métodos:** a equação da seção 8.1, as fórmulas do Dice suave (seção 8.2) e das regularizações (seção 8.3), com o mapa de
-  distância por núcleo; o motivo para não usar o $L_{comp}$; a tabela de pesos dos experimentos apresentados.
-- **Discussão:** a seção 8.6. O ponto central para a pergunta do trabalho é o 1: sem o FMBS, as regularizações da tese deixam de
-  servir à segmentação, e o tamanho certo do marcador passa a depender da camada. O ponto 4 sustenta a escolha do Dice com
-  fechamento.
-- **Detalhes de implementação:** normalização pelo lote e lotes sem núcleo (seção 8.8).
-
 ## Referências
 
 - Fonseca, G. B. da (2026). *Hierarchy-Based Fuzzy Segmentation and Marker Learning*. Tese de doutorado, PUC Minas e
-  Université Gustave Eiffel. *Conferida* (seções 5.3 e 6.1.1).
-- Isensee, F. et al. (2021). nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation. *Nature
-  Methods*, 18, 203-211. *A conferir* (combinação de Dice e entropia cruzada).
+  Université Gustave Eiffel.
 - Milletari, F.; Navab, N.; Ahmadi, S.-A. (2016). V-Net: fully convolutional neural networks for volumetric medical image
-  segmentation. *International Conference on 3D Vision (3DV)*. arXiv:1606.04797. *Conferida* (seção 3).
+  segmentation. *International Conference on 3D Vision (3DV)*. arXiv:1606.04797.

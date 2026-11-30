@@ -4,8 +4,7 @@ Este capítulo explica de onde o trabalho parte: a segmentação interativa por 
 marcadores, a solução proposta na tese que serve de base ao projeto e o que este trabalho muda nela. Termina com a pergunta
 que o trabalho quer responder, o critério para dizer que ela foi respondida e as contribuições pretendidas.
 
-A base teórica é a tese de doutorado de Gabriel Barbosa da Fonseca, orientador deste trabalho (Fonseca, 2026). As seções da
-tese citadas abaixo foram conferidas no PDF publicado no HAL.
+A base teórica é a tese de doutorado de Gabriel Barbosa da Fonseca (Fonseca, 2026).
 
 ## 2.1 Segmentação interativa por marcadores
 
@@ -95,7 +94,7 @@ Duas diferenças de cenário pesam no desenho do método:
   a segmentação é semântica, núcleo contra fundo. Um bom marcador tem, então, centenas de componentes conexos, um por núcleo.
   O $L_{comp}$ da tese foi usado com o número alvo de máximos igual a 1, ou seja, empurrando o marcador para um único
   componente (Fonseca, 2026, seção 5.3). Nesse cenário ele puxaria na direção errada, o que se soma às razões para não
-  usá-lo (capítulo 12).
+  usá-lo (ver o [capítulo 12](12-decisoes.md), seção 12.6).
 - **A editabilidade continua importando, mas por outro caminho.** O marcador vai primeiro para uma rede, não para um usuário, e
   as regularizações de forma da tese deixam de ser um requisito: elas são testadas e julgadas pela editabilidade do marcador,
   com o Dice como restrição (capítulo 8). Ao mesmo tempo, um marcador que uma pessoa possa aceitar ou corrigir continua sendo
@@ -111,16 +110,16 @@ capítulos indicados.
 | Segmentação intermediária | rede de segmentação interativa treinada, a partir das *cues* | Cellpose-SAM, congelado e calculado uma vez (cap. 5) |
 | Rede de marcadores | U-Net com três codificadores ResNet34 (imagem; segmentação de objeto e fundo; hierarquia) | U-Net com um codificador ResNet34 e entrada de 4 canais, RGB mais a máscara do Cellpose, como na prova de conceito (cap. 6) |
 | Camada de segmentação | FMBS sobre uma hierarquia, sem pesos | ScribblePrompt-UNet, rede neural pré-treinada e congelada (cap. 7) |
-| Marcador de fundo | fixo ou proposto pela mesma rede, por inversão | nenhum na configuração base; como opção, um canal de fundo fixo tirado da segmentação do Cellpose (cap. 7) |
+| Marcador de fundo | fixo ou proposto pela mesma rede, por inversão | um canal de fundo fixo tirado da segmentação do Cellpose, sem passar pela rede de marcadores; na configuração final, os pixels a mais de 2 px de qualquer núcleo do Cellpose (cap. 4 e 7) |
 | Regularizações | $L_{size}$, $L_{Dmap}$, $L_{comp}$, $L_{TV}$ | $L_{size}$, $L_{Dmap}$ e $L_{TV}$ disponíveis; $L_{comp}$ não implementado (cap. 8 e 12) |
 | Dados | imagens naturais (MSRA10K, MS COCO e outros) | MoNuSeg, 37 imagens de treino e 14 de teste (cap. 3) |
 | Avaliação | IoU e métricas sobre os marcadores | Dice e IoU por imagem, comparados de forma pareada com o Cellpose (cap. 1 e 9) |
 
 Fontes da coluna da tese: Fonseca (2026), seções 5.3, 5.4.2, 5.4.3, 6.1 e 6.2. Fontes da coluna deste trabalho:
-[marker_unet_config.py](../../src/models/configs/marker_unet_config.py),
-[scribble_prompting_network.py](../../src/models/networks/final_segmentation/scribble_prompting_network.py),
-[preprocessed_dataset.py](../../src/data/load/preprocessed_dataset.py) (canal de fundo do Cellpose) e
-[terms.py](../../src/losses/terms.py).
+[marker_unet_config.py](../src/models/configs/marker_unet_config.py),
+[scribble_prompting_network.py](../src/models/networks/final_segmentation/scribble_prompting_network.py),
+[preprocessed_dataset.py](../src/data/load/preprocessed_dataset.py) (canal de fundo do Cellpose) e
+[terms.py](../src/losses/terms.py).
 
 ## 2.5 A pergunta do trabalho
 
@@ -134,15 +133,15 @@ dela ficam congelados, mas, como é uma rede neural, o gradiente passa por ela a
 favor da escolha estão no artigo. Primeiro, o treino usou 65 conjuntos de dados biomédicos, entre eles dois de segmentação
 de núcleos: o BBBC038, do *Data Science Bowl* de 2018, e o PanNuke, de histologia (Wong et al., 2024, seção 4 e tabela de
 conjuntos no apêndice). Segundo, o MoNuSeg não está nessa lista, então os dados deste trabalho não foram vistos no treino
-dela. Por que esta rede e não outras camadas está no capítulo 12.
+dela. Por que esta rede e não outras camadas está no [capítulo 12](12-decisoes.md), seção 12.5.
 
 Trocar o FMBS por uma rede muda a natureza do marcador. No FMBS, a segmentação é inteiramente determinada pelos marcadores e
 pela hierarquia, e é isso que torna o marcador uma explicação da segmentação e permite editá-lo de forma previsível
 (Fonseca, 2026, seção 1.1, *thesis statement*). O ScribblePrompt aprendeu com dados o que fazer com os marcadores: ele pode
 segmentar regiões que o marcador não cobre. Além disso, foi treinado com interações simuladas e esparsas: cliques
 codificados como máscaras binárias e rabiscos como máscaras com valores em $[0,1]$, não com mapas densos sobre a imagem
-inteira (Wong et al., 2024, seção 3.2 e apêndice B.2). O marcador deixa, então, de ser uma explicação exata da segmentação. Essa é uma limitação conceitual da
-troca, discutida no capítulo 13.
+inteira (Wong et al., 2024, seção 3.2 e apêndice B.2). O marcador deixa, então, de ser uma explicação exata da segmentação.
+Essa é uma limitação conceitual da troca, discutida no capítulo 13.
 
 **Critérios de avaliação.** O método produz duas coisas, e cada uma tem o seu critério:
 
@@ -157,7 +156,7 @@ marcador com um único componente em 96% das regiões dos núcleos (capítulo 11
 
 ## 2.6 Contribuições
 
-Pelo plano de publicação do autor (2026-10-26), o que já foi feito sustenta o TCC e um artigo. As contribuições são:
+As contribuições deste trabalho são:
 
 1. **A adaptação do aprendizado de marcadores a uma classe conhecida**, sem indicação do usuário, usando a segmentação de
    um modelo generalista como entrada da rede de marcadores. É o cenário que a tese deixou como trabalho futuro (seção 7.1.2).
@@ -176,34 +175,20 @@ Pelo plano de publicação do autor (2026-10-26), o que já foi feito sustenta o
 6. **Um protocolo de avaliação contra a própria entrada:** validação cruzada nas imagens de treino para escolher configurações,
    conjunto de teste usado uma vez e comparação pareada com o Cellpose em todas as imagens (capítulo 9).
 
-Fica para um segundo artigo a edição simulada com cliques sobre o marcador, que mediria quantos cliques o marcador economiza
+Fica como trabalho futuro a edição simulada com cliques sobre o marcador, que mediria quantos cliques o marcador economiza
 (capítulo 13).
-
-## Para o artigo
-
-- **Introdução:** seções 2.1 e 2.2 (o custo da segmentação interativa e por que os marcadores não se aprendem de forma
-  supervisionada), a pergunta da seção 2.5 e as contribuições da seção 2.6.
-- **Trabalhos relacionados:** seção 2.3 (a tese e o FMBS), o ScribblePrompt e os métodos clássicos de segmentação por
-  marcadores. Precisa de referências próprias, além das que a tese cita.
-- **Métodos:** a tabela da seção 2.4, convertida num parágrafo de posicionamento em relação à tese.
-- **Discussão e limitações:** a perda da explicação exata ao trocar o FMBS por uma rede (seção 2.5), o $L_{comp}$ inadequado
-  para muitos objetos (seção 2.4) e os dois critérios de avaliação, segmentação e editabilidade (seção 2.5).
-- **Enquadramento:** a seção 7.1.2 da tese como motivação do trabalho. Ainda não foi discutida com o orientador.
 
 ## Referências
 
 - Costa, G.; Rodrigues, A.; Fonseca, G.; Patrocínio Jr., Z.; Souto, G.; Guimarães, S. (2023). Single-shot object detection
   and supervised image segmentation for analysing cell images obtained by immunohistochemistry. *Anais Estendidos da XXXVI
-  Conference on Graphics, Patterns and Images (SIBGRAPI)*, 121-125. *A conferir* (citado pela tese como referência 42).
+  Conference on Graphics, Patterns and Images (SIBGRAPI)*, 121-125.
 - Fonseca, G. B. da (2026). *Hierarchy-Based Fuzzy Segmentation and Marker Learning*. Tese de doutorado, PUC Minas e
-  Université Gustave Eiffel. <https://theses.hal.science/tel-05743320>. *Conferida* (seções 1.1, 1.2, 1.3, 3.3, 5.1 a 5.4,
-  6.1, 6.2, 7.1.2 e 7.1.4).
+  Université Gustave Eiffel. <https://theses.hal.science/tel-05743320>.
 - Fonseca, G. B. da; Negrel, R.; Perret, B.; Cousty, J.; Guimarães, S. J. F. (2025). Hierarchy-based fuzzy segmentation and
-  marker learning layer: theory and algorithms. *Journal of Mathematical Imaging and Vision*. *A conferir* (artigo que publica
-  parte da tese; pode ser a referência preferível para o FMBS no artigo).
+  marker learning layer: theory and algorithms. *Journal of Mathematical Imaging and Vision*. Publica parte da tese, incluindo
+  o FMBS.
 - Salembier, P.; Garrido, L. (2000). Binary partition tree as an efficient representation for image processing,
-  segmentation, and information retrieval. *IEEE Transactions on Image Processing*, 9(4), 561-576. *A conferir* (citado pela
-  tese como referência 118).
+  segmentation, and information retrieval. *IEEE Transactions on Image Processing*, 9(4), 561-576.
 - Wong, H. E.; Rakic, M.; Guttag, J.; Dalca, A. V. (2024). ScribblePrompt: fast and flexible interactive segmentation for
-  any biomedical image. arXiv:2312.07381v3. *Conferida* (resumo, seção 4 e tabela de conjuntos de dados; o PDF está em
-  `docs/papers/scribble_prompt.pdf`). Falta conferir o local de publicação definitivo.
+  any biomedical image. arXiv:2312.07381v3.

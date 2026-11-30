@@ -10,26 +10,29 @@ treinada.
 
 O ScribblePrompt é uma ferramenta de segmentação interativa para imagens biomédicas: o usuário desenha rabiscos, clica ou
 desenha caixas, e a rede devolve a segmentação. Ela foi feita para segmentar estruturas e tipos de imagem que não viu no
-treino (Wong et al., 2024). Os pontos relevantes para este trabalho, todos conferidos no artigo:
+treino (Wong et al., 2024). Os pontos relevantes para este trabalho:
 
 - **Dados de treino:** 65 de uma coleção de 77 conjuntos biomédicos abertos (mais de 54 mil exames, 16 tipos de imagem),
   entre eles dois de núcleos: o BBBC038 (*Data Science Bowl* de 2018) e o PanNuke, de histologia. O MoNuSeg não está na lista
-  (seções 3.3 e 4, tabela de conjuntos no apêndice).
+  (seções 3.3 e 4, tabela de conjuntos no apêndice). Hipótese: o PanNuke também vem do TCGA e pode ter tecido em comum com o
+  MoNuSeg.
 - **Treino interativo simulado:** cada exemplo passa por cinco passos de interação simulada, com rabiscos, cliques e caixas
   gerados a partir do rótulo e correções nas regiões erradas da predição anterior (seções 3.1, 3.2 e 4).
 - **Arquitetura:** uma rede convolucional de 8 camadas em forma de U, com 192 filtros por camada, ativação PReLU e sem
-  normalização em lote (seção 3.4).
+  normalização em lote (seção 3.4). Na implementação do pacote (commit `182c449`), a rede tem 5 canais de entrada, 4 níveis de
+  192 filtros, 20 convoluções, 9 ativações PReLU, nenhuma camada de normalização em lote ou de *dropout* e 3.991.882 parâmetros
+  (contados no pacote instalado); as "8 camadas" do artigo não correspondem diretamente às 20 convoluções do código.
 - **Perda de treino:** combinação de Dice suave e *focal loss* (seção 3.4).
 - **Resolução:** as imagens foram reduzidas para 128 × 128 no treino, para encurtar o desenvolvimento; os autores afirmam que o
   método não depende de uma resolução específica (apêndice, *Image Resolution*).
 
 O pacote também traz o ScribblePrompt-SAM, baseado no SAM (Kirillov et al., 2023). Ele não é usado aqui porque transforma cada pixel rabiscado num
 clique, dado como uma lista de coordenadas, e essa conversão não é diferenciável em relação ao marcador (Wong et al., 2024,
-seção 3.4; [08-pendencias.md, PD-39](../estudo/08-pendencias.md#pd-39)).
+seção 3.4).
 
 ## 7.2 A entrada da rede
 
-A rede recebe 5 canais, montados pela função `prepare_inputs` do pacote (conferido em `scribbleprompt/models/unet.py`):
+A rede recebe 5 canais, montados pela função `prepare_inputs` do pacote (em `scribbleprompt/models/unet.py`):
 
 | Canal | O que a rede espera | O que este trabalho entrega |
 |---|---|---|
@@ -39,9 +42,19 @@ A rede recebe 5 canais, montados pela função `prepare_inputs` do pacote (confe
 | 3, negativo | rabiscos e cliques sobre o fundo | zeros, ou o canal de fundo do Cellpose (seção 7.4) |
 | 4, predição anterior | logits da interação anterior | zeros, como numa primeira interação |
 
+**A imagem em tons de cinza.** A conversão de RGB usa a luma da Recomendação ITU-R BT.601, os pesos $0{,}299$, $0{,}587$ e
+$0{,}114$, a mesma do `Image.convert('L')` do PIL usado no notebook `notebooks/prompt_generator.ipynb` e na demo
+(`demos/app.py`) do repositório do ScribblePrompt (commit `182c449`). O artigo do ScribblePrompt só diz que as
+intensidades são levadas a $[0,1]$. Existem outras convenções, como a luma da BT.709 ($0{,}2125$, $0{,}7154$, $0{,}0721$), usada
+pelo `rgb2gray` do scikit-image; a escolha da BT.601 é deste trabalho, para seguir o código oficial. A normalização divide por 255,
+como a demo; o README do ScribblePrompt recomenda, "para melhores resultados", normalizar cada imagem por min-max (o pixel mais
+escuro vira 0 e o mais claro, 1), e o notebook divide pelo máximo. Nas 37 imagens de treino, os blocos de 256 px vão, em mediana,
+de 0,074 a 0,988 em tons de cinza: o min-max esticaria o contraste em cerca de 10% no bloco típico e em até 74% no pior. O efeito
+dessa diferença não foi medido (capítulo 13).
+
 Cliques entram como máscaras binárias e rabiscos como máscaras com valores em $[0,1]$ (Wong et al., 2024, apêndice B.2). A
 saída é um mapa de logits, que o wrapper do projeto amplia de volta ao tamanho da entrada e passa por uma sigmoide
-([scribble_prompting_network.py](../../src/models/networks/final_segmentation/scribble_prompting_network.py), `forward`).
+([scribble_prompting_network.py](../src/models/networks/final_segmentation/scribble_prompting_network.py), `forward`).
 
 ## 7.3 Do marcador ao canal positivo
 
@@ -51,8 +64,7 @@ interação. Entregar o marcador como está seria uma entrada fora da distribui�
 
 O efeito foi medido com marcadores tirados do ground truth: um fundo constante de apenas $10^{-3}$ no canal positivo já faz o
 ScribblePrompt segmentar a mais (área prevista de 1,3 a 2,5 vezes a do GT), e a partir de $3 \times 10^{-3}$ ele marca a imagem
-quase inteira ([08-pendencias.md, PD-49](../estudo/08-pendencias.md#pd-49); medido em 2026-09-28 nas imagens de treino, em
-256²).
+quase inteira (medido nas imagens de treino, em 256²).
 
 Por isso o marcador $m$ passa por um corte antes de virar o canal positivo (modo `positive`):
 
@@ -69,7 +81,7 @@ ao marcador também é zero. Um pixel que a rede de marcadores deixou abaixo do 
 segmentação para subir. Esse ponto entra na análise dos resultados (capítulo 11).
 
 **Outros modos implementados.** O wrapper também oferece dois modos que derivam um canal negativo do próprio marcador, o
-complemento dele ([scribble_prompting_network.py](../../src/models/networks/final_segmentation/scribble_prompting_network.py),
+complemento dele ([scribble_prompting_network.py](../src/models/networks/final_segmentation/scribble_prompting_network.py),
 `_expand_scribble_channels`):
 
 - `sharpened`: positivo $\sigma(T(m - 0{,}5))$ e negativo $\sigma(T(0{,}5 - m))$, com $T = 10$. É o padrão da classe;
@@ -86,13 +98,13 @@ mostram que essa é a principal fraqueza da camada: com marcadores pequenos e se
 (capítulo 10).
 
 Como opção, um canal de fundo fixo é tirado da segmentação do Cellpose e entregue no canal negativo
-([cellpose_negative](../../src/data/load/preprocessed_dataset.py)): ele vale 1 nos pixels a mais de $r$ pixels de qualquer
+([cellpose_negative](../src/data/load/preprocessed_dataset.py)): ele vale 1 nos pixels a mais de $r$ pixels de qualquer
 núcleo do Cellpose e 0 no resto, ou seja, dentro dos núcleos e numa faixa de $r$ pixels em volta deles, onde a rede decide
 sozinha onde fica a borda. A faixa existe porque a borda do Cellpose não é exata: um canal de fundo encostado na máscara cortaria
 a borda real dos núcleos que o Cellpose desenhou pequenos.
 
-**A largura da faixa.** Os primeiros experimentos usaram $r = 3$, valor escolhido a dedo (cerca de 1/7 do diâmetro de um núcleo
-em 40×). Testada depois com os modelos já treinados, sem retreinar ([09-correcoes-pontuais.md §18.23](../estudo/09-correcoes-pontuais.md)):
+**A largura da faixa.** Os modelos do `recortes_negativo` foram treinados com $r = 3$, valor escolhido sem medição (cerca de 1/7
+do diâmetro de um núcleo em 40×). Outras larguras foram testadas com esses modelos, sem retreinar:
 
 | Faixa $r$ | Dice | Precisão | Revocação | Massa |
 |---|---|---|---|---|
@@ -111,7 +123,7 @@ $r = 2$, também no treino (capítulo 4, seção 4.5). Retreinado com 2 px, o ga
 **Fundo entre núcleos vizinhos.** Uma variação marcou também como fundo a fronteira entre dois núcleos vizinhos do Cellpose, os
 pixels que têm, num disco de 1 ou 2 px, dois rótulos de núcleo diferentes, para ajudar a separar núcleos que se tocam. Piorou em
 todas as imagens (0,8323 com 1 px e 0,8287 com 2 px, contra 0,8350): no GT binário, núcleos que se tocam formam uma região só, então
-separá-los custa revocação ([09-correcoes-pontuais.md §18.22](../estudo/09-correcoes-pontuais.md)).
+separá-los custa revocação.
 
 **O custo do canal de fundo.** O canal herda os erros do Cellpose. Medido nas 37 imagens de treino com $r = 2$: 69% da imagem
 é marcada como fundo, e 9,3% dos pixels de núcleo do GT caem sob esse fundo, ou seja, a rede recebe a indicação de fundo onde há
@@ -144,16 +156,15 @@ arquitetura). A redução da imagem e dos canais para esse tamanho é feita pelo
 **O teto imposto pela resolução.** Para saber quanto a redução sozinha limita o resultado, o próprio ground truth foi
 reduzido e ampliado de volta, e o Dice foi calculado contra o original: 0,950 em 256² e 0,875 em 128², com redução bilinear
 sem *antialias* como a do pacote (0,976 e 0,921 com *antialias*). Os dois tetos ficam acima do Cellpose. A resolução, sozinha,
-não impede o método de superar a linha de base ([08-pendencias.md, PD-05](../estudo/08-pendencias.md#pd-05)). Atenção: esses
-números foram medidos nas 14 imagens de teste com o GT da rasterização anterior à da seção 3.3 e não foram refeitos.
+não impede o método de superar a linha de base. Esses números foram medidos nas 14 imagens de teste com o GT de uma
+rasterização anterior à descrita na seção 3.3, que deixava as regiões cerca de 10% maiores.
 
 O *antialias* melhora o teto da redução do GT, mas piora o resultado do ScribblePrompt nos oráculos, provavelmente porque a
-rede foi treinada com a redução sem *antialias* (hipótese). Por isso a redução do pacote foi mantida
-([08-pendencias.md, PD-37](../estudo/08-pendencias.md#pd-37)).
+rede foi treinada com a redução sem *antialias* (hipótese). Por isso a redução do pacote foi mantida.
 
 ## 7.6 Uma camada congelada que deixa passar o gradiente
 
-O wrapper [ScribblePromptingNetwork](../../src/models/networks/final_segmentation/scribble_prompting_network.py) faz três coisas
+O wrapper [ScribblePromptingNetwork](../src/models/networks/final_segmentation/scribble_prompting_network.py) faz três coisas
 para que a rede funcione como camada:
 
 1. **Congela os pesos** (`requires_grad_(False)`) e mantém a rede sempre em modo de avaliação. Como ela não tem normalização
@@ -183,8 +194,7 @@ regularizações da tese são o mecanismo que puxaria o marcador para formas mai
 ## 7.7 Outras variações testadas sem retreinar
 
 Com os modelos dos *folds* gravados, algumas mudanças na entrada do ScribblePrompt foram testadas sem retreinar, cada imagem
-prevista pelo modelo do *fold* em que ficou de fora ([09-correcoes-pontuais.md §18.22 e §18.23](../estudo/09-correcoes-pontuais.md);
-modelos do `recortes_negativo`, Dice de base 0,8350):
+prevista pelo modelo do *fold* em que ficou de fora (modelos do `recortes_negativo`, Dice de base 0,8350):
 
 | Variação | Dice | O que mostra |
 |---|---|---|
@@ -193,7 +203,7 @@ modelos do `recortes_negativo`, Dice de base 0,8350):
 | 2 / 3 passadas, com a predição anterior no canal 4 | 0,8330 / 0,8314 | repetir a rede só com a própria saída alarga a segmentação; ver abaixo |
 
 **Passadas sucessivas.** O ScribblePrompt aceita a predição anterior como quinta entrada, e o wrapper tem a opção de rodá-lo duas
-ou mais vezes, realimentando os logits ([scribble_prompting_network.py](../../src/models/networks/final_segmentation/scribble_prompting_network.py),
+ou mais vezes, realimentando os logits ([scribble_prompting_network.py](../src/models/networks/final_segmentation/scribble_prompting_network.py),
 `n_interactions`; o gradiente atravessa todas as passadas). Piorou. No treino da rede, cada passada seguinte recebe a predição
 anterior **e** correções novas tiradas da região de erro (Wong et al., 2024, seção 3.2); repetir a rede só com a própria saída
 está fora dessa distribuição. O modelo da MarkerUNet foi treinado com uma passada; treinar com várias poderia mudar o resultado
@@ -203,28 +213,22 @@ está fora dessa distribuição. O modelo da MarkerUNet foi treinado com uma pas
 
 O modelo usado é o ScribblePrompt-UNet v1, baixado do endereço publicado pelos autores. O download confere o SHA-256 do
 arquivo (`43f57ee8...c1acbe`) e grava primeiro num arquivo temporário, que só é renomeado se o hash bater
-([scribble_prompting_network.py](../../src/models/networks/final_segmentation/scribble_prompting_network.py),
-`download_checkpoint`). A conferência importa porque o pacote abre o arquivo com `torch.load` sem restringir o conteúdo, o que
-executaria código embutido num arquivo adulterado.
-
-## Para o artigo
-
-- **Métodos:** seção 7.1 em um parágrafo (o ScribblePrompt, os dados de treino sem o MoNuSeg), a conversão da seção 7.3 com a
-  fórmula e o motivo (a rede inunda com um fundo de $10^{-3}$), o canal de fundo da seção 7.4 e a frase sobre como o
-  gradiente atravessa a rede congelada (seção 7.6).
-- **Detalhes de implementação:** a tabela de entrada da seção 7.2 e as resoluções da seção 7.5.
-- **Resultados ou discussão:** a largura da faixa do canal de fundo e o quanto ela aproxima a saída do Cellpose (seção 7.4); as
-  variações sem retreinar que não ajudaram (seção 7.7).
-- **Discussão:** o corte em $\tau$ zera o gradiente abaixo dele (seção 7.3); o marcador aprendido não precisa se parecer com um
-  marcador humano (seção 7.6).
-- **Ameaças à validade:** o ScribblePrompt foi treinado com o PanNuke, de histologia H&E. Hipótese a conferir: o PanNuke
-  também vem do TCGA e pode ter tecido em comum com o MoNuSeg.
+([scribble_prompting_network.py](../src/models/networks/final_segmentation/scribble_prompting_network.py),
+`download_checkpoint`); um arquivo que já existe também é conferido antes de ser usado. Os notebooks sempre obtêm o caminho por
+esse método; um caminho passado direto ao construtor não é conferido. A conferência importa porque o arquivo é aberto com
+`torch.load`, que usa *pickle* e, sem restrição, executaria código embutido num arquivo adulterado. O pacote não passa o
+argumento `weights_only`, mas desde a versão 2.6 do PyTorch o padrão é `weights_only=True`, que só lê tensores; os experimentos
+rodaram com o PyTorch 2.11 (registro do experimento final), então tinham as duas proteções. O `requirements.txt` exige apenas
+`torch>=2.1.0`, e numa versão anterior à 2.6 sobra só o SHA-256.
 
 ## Referências
 
-- Kirillov, A. et al. (2023). Segment anything. *ICCV*. arXiv:2304.02643. *Conferida* (título e autores).
 - Fonseca, G. B. da (2026). *Hierarchy-Based Fuzzy Segmentation and Marker Learning*. Tese de doutorado, PUC Minas e
-  Université Gustave Eiffel. *Conferida* (seções 5.2 e 5.4.3).
+  Université Gustave Eiffel.
+- ITU-R (Recomendação BT.601). *Studio encoding parameters of digital television for standard 4:3 and wide-screen 16:9 aspect
+  ratios*. União Internacional de Telecomunicações. Os pesos da luma seguem a documentação do `Image.convert` do PIL, que cita
+  a "ITU-R 601-2 luma transform".
+- Kirillov, A. et al. (2023). Segment anything. *ICCV*. arXiv:2304.02643.
 - Wong, H. E.; Rakic, M.; Guttag, J.; Dalca, A. V. (2024). ScribblePrompt: fast and flexible interactive segmentation for
-  any biomedical image. arXiv:2312.07381v3. *Conferida* (seções 3.1 a 3.4 e 4, apêndices B.2 e *Image Resolution*, tabela de
-  conjuntos de dados). Local de publicação definitivo *a conferir*.
+  any biomedical image. arXiv:2312.07381v3. Repositório oficial: <https://github.com/halleewong/ScribblePrompt>, commit
+  `182c449` (README, linha 126; `notebooks/prompt_generator.ipynb`; `demos/app.py`, linhas 266 e 476).

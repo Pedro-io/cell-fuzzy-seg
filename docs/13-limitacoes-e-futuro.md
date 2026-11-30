@@ -1,8 +1,7 @@
 # 13. Limitações e trabalhos futuros
 
-Este capítulo junta as limitações espalhadas pelos capítulos anteriores e as direções de continuação. Ele serve de base às
-seções de limitações e de trabalhos futuros do texto. As limitações estão agrupadas pelo que afetam: os dados, a avaliação, o
-método e os resultados.
+Este capítulo junta as limitações espalhadas pelos capítulos anteriores e as direções de continuação. As limitações estão
+agrupadas pelo que afetam: os dados, a avaliação, o método e os resultados.
 
 ## 13.1 Limitações
 
@@ -22,7 +21,8 @@ método e os resultados.
   e o TTA foram escolhidos comparando opções nas 37 imagens da validação cruzada. Os ganhos dessas escolhas são um pouco otimistas
   (capítulo 9, seção 9.9).
 - **Duas mudanças numa rodada só.** A configuração final trocou a faixa do canal de fundo e acrescentou o fechamento no mesmo
-  treino, por limite de execuções no Colab; o efeito de cada uma no treino não foi separado (capítulo 12, D-47).
+  treino, por limite de execuções de GPU; as duas já tinham funcionado sem retreinar, mas o efeito de cada uma no treino não foi
+  separado (capítulo 12, seção 12.8).
 - **Avaliação semântica.** A máscara binária não separa núcleos que se tocam, e os números não são comparáveis aos do desafio
   MoNuSeg, que usa métricas por instância (capítulo 1, seção 1.5).
 - **A linha de base já viu as imagens de treino.** O MoNuSeg faz parte dos dados de treino do Cellpose-SAM. Na validação
@@ -33,9 +33,8 @@ método e os resultados.
 - **A editabilidade é medida pela forma, não pelo uso.** As medidas de editabilidade contam componentes, buracos e fragmentos do
   marcador (capítulo 9, seção 9.7). Elas não medem quanto esforço uma pessoa gastaria para corrigir o marcador; isso exigiria a
   edição simulada com cliques ou um estudo com usuários (seção 13.2).
-- **Resultados ainda não salvos em arquivo.** O oráculo de resolução e o diagnóstico dos marcadores aprendidos só existem nas
-  saídas dos notebooks
-  ([08-pendencias.md, PD-47](../estudo/08-pendencias.md#pd-47)).
+- **Resultados sem arquivo próprio.** O oráculo de resolução e o diagnóstico dos marcadores aprendidos só existem nas saídas dos
+  notebooks (capítulo 10, seção 10.4; capítulo 11, seção 11.5).
 
 **Método**
 
@@ -55,11 +54,15 @@ método e os resultados.
   saída se parece com a máscara do Cellpose (capítulo 7, seção 7.4; capítulo 10, seção 10.2).
 - **Resolução da camada.** No modo por recortes, o ScribblePrompt trabalha em 128², com o núcleo mediano em cerca de 10 px; o
   espaço de 1 a 2 px entre núcleos vizinhos pode sumir, o que favorece a fusão de núcleos densos (hipótese; capítulo 11, seção
-  11.7).
+  11.8).
 - **Textura do marcador cru.** O marcador que a MarkerUNet produz tem uma textura em grade, de origem não verificada, que gera a
   maior parte dos buracos; o fechamento a apaga, mas não a explica (capítulo 11, seção 11.4).
-- **Escolhas sem ablação.** Ainda não foram medidos: a padronização do ImageNet, o congelamento do codificador, a probabilidade
+- **Escolhas sem ablação.** Não foram medidos: a padronização do ImageNet, o congelamento do codificador, a probabilidade
   do Cellpose como entrada e a normalização das regularizações pelo lote em vez de por objeto (capítulos 6 e 8).
+- **Entrada de imagem do ScribblePrompt.** A imagem entra em tons de cinza dividida por 255, e não normalizada por min-max como
+  recomenda o README do ScribblePrompt; o efeito não foi medido (capítulo 7, seção 7.2). Também não foi testado entregar, no
+  lugar do cinza, o canal de hematoxilina, o corante que marca os núcleos, obtido por deconvolução de cor (Ruifrok e Johnston,
+  2001).
 - **Oráculos idealizados.** Usam marcadores binários e uma única interação; servem de teto, não de previsão (capítulo 10, seção
   10.4).
 
@@ -69,19 +72,18 @@ método e os resultados.
   das 14 imagens. O Wilcoxon não distingue a diferença de zero (p = 0,12), mas o intervalo por *bootstrap* fica todo abaixo de
   zero, por pouco (−0,0071 a −0,0002). Com 14 imagens, o resultado é "no nível do Cellpose", não "igual" nem "melhor"
   (capítulo 11, seção 11.7).
-- **Treino final de 200 épocas sem validação.** Os *folds* pararam entre as épocas 23 e 99; o treino final foi até 200, decisão
-  tomada antes do teste para completar a agenda em cosseno. A massa no teste (1,15) ficou maior que na validação cruzada (1,06);
+- **Treino final de 200 épocas sem validação.** Os *folds* pararam entre as épocas 23 e 99; o treino final foi até 200, número
+  fixado antes do teste para completar a agenda em cosseno. A massa no teste (1,15) ficou maior que na validação cruzada (1,06);
   hipótese: efeito das épocas a mais. O modelo de 67 épocas existe, mas avaliá-lo seria olhar o teste uma segunda vez (capítulo 9,
-  seção 9.4; capítulo 12, D-53 e D-55).
+  seção 9.4; capítulo 12, seção 12.8).
 - **Validação cruzada da configuração final sem resultados por imagem.** Só os números agregados ficaram, das saídas do notebook;
-  os CSVs por imagem precisam ser regerados dos modelos dos *folds* para as comparações pareadas (capítulo 11, seção 11.8).
+  as comparações pareadas pedem os CSVs por imagem, que podem ser regerados dos modelos dos *folds* (capítulo 11, seção 11.8).
 
 ## 13.2 Trabalhos futuros
 
-**Edição com cliques (segundo artigo)**
+**Edição com cliques**
 
-A edição do marcador por uma pessoa é o objetivo original da tese e fica para um segundo artigo (capítulo 12, D-51). O desenho
-está guardado em [09-correcoes-pontuais.md §18.27](../estudo/09-correcoes-pontuais.md) e não foi implementado:
+A edição do marcador por uma pessoa é o objetivo original da tese e não foi implementada aqui. Um desenho possível:
 
 - **entrada:** cliques positivos e negativos como máscaras binárias, que estão dentro da distribuição de treino do ScribblePrompt
   (Wong et al., 2024, apêndice B.2), aplicados depois do fechamento e com prioridade sobre o marcador e o canal de fundo;
@@ -96,7 +98,7 @@ está guardado em [09-correcoes-pontuais.md §18.27](../estudo/09-correcoes-pont
 - **Uma camada que faça o papel do FMBS de forma mais fiel.** A troca do FMBS por uma rede interativa genérica trouxe a perda da
   relação determinística entre marcador e segmentação (seção 13.1). Uma direção é uma camada de segmentação mais próxima do FMBS,
   em que a segmentação dependa do marcador e da imagem por regras simples, ou o próprio FMBS como camada, para comparação direta
-  com a tese. O segundo artigo pode usar uma camada mais complexa que o ScribblePrompt-UNet.
+  com a tese. A edição com cliques também pode usar uma camada mais complexa que o ScribblePrompt-UNet.
 - **Ajustar a camada ao domínio.** Treinar ou ajustar o ScribblePrompt com marcadores no formato que a MarkerUNet produz, ou
   treinar as duas redes juntas. O método deixaria de usar uma camada congelada, e a pergunta passaria a ser outra.
 - **Resolução maior com canal de fundo.** No oráculo, a entrada em 1024² com o fundo do Cellpose levou marcadores pequenos
@@ -135,20 +137,15 @@ só fazem sentido com correções novas, que é o caso dos cliques.
   entre esses conjuntos, o MoNuSeg e os dados de treino do ScribblePrompt (o PanNuke, por exemplo).
 - **Ensemble dos *folds*** em vez do modelo final (capítulo 9, seção 9.4).
 
-## Para o artigo
-
-- **Limitações:** seção 13.1, em especial o teste já visto, as escolhas feitas nas mesmas imagens, a linha de base que viu as
-  imagens de treino, a editabilidade medida pela forma e a perda da relação determinística entre marcador e segmentação.
-- **Trabalhos futuros:** a edição com cliques (o segundo artigo), a camada mais fiel ao FMBS, a morfologia como perda ou camada
-  treinável e a segmentação por instância.
-
 ## Referências
 
 - Bloch, I.; Maître, H. (1995). Fuzzy mathematical morphologies: a comparative study. *Pattern Recognition*, 28(9), 1341-1387.
-  doi:10.1016/0031-3203(94)00312-A. *A conferir.*
+  doi:10.1016/0031-3203(94)00312-A.
 - Fonseca, G. B. da (2026). *Hierarchy-Based Fuzzy Segmentation and Marker Learning*. Tese de doutorado, PUC Minas e
-  Université Gustave Eiffel. *Conferida* (seções 5.4.3, 7.1.1, 7.1.2 e 7.1.4).
+  Université Gustave Eiffel (seções 5.4.3, 7.1.1, 7.1.2 e 7.1.4).
 - Franchi, G.; Fehri, A.; Yao, A. (2020). Deep morphological networks. *Pattern Recognition*, 102, 107246.
-  doi:10.1016/j.patcog.2020.107246. *A conferir.*
+  doi:10.1016/j.patcog.2020.107246.
+- Ruifrok, A. C.; Johnston, D. A. (2001). Quantification of histochemical staining by color deconvolution. *Analytical and
+  Quantitative Cytology and Histology*, 23(4), 291-299.
 - Wong, H. E.; Rakic, M.; Guttag, J.; Dalca, A. V. (2024). ScribblePrompt: fast and flexible interactive segmentation for
-  any biomedical image. arXiv:2312.07381v3. *Conferida* (seção 5.2 e apêndice B.2).
+  any biomedical image. arXiv:2312.07381v3 (seção 5.2 e apêndice B.2).

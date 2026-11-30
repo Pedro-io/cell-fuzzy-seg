@@ -125,7 +125,7 @@ def save_run(
     test_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     final_epochs: Optional[int] = None,
     description: Optional[Mapping[str, Any]] = None,
-    output_dir: str = os.path.join("docs", "estudo", "resultados"),
+    output_dir: str = os.path.join("docs", "resultados"),
     overwrite: bool = False,
 ) -> str:
     """Grava os resultados de um experimento em ``<output_dir>/<name>/``.

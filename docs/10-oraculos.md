@@ -6,8 +6,7 @@ tipo, até onde o pipeline chegaria?". Serve de teto para o pipeline e separa o 
 limite do treino.
 
 Os oráculos são uma das contribuições do trabalho (capítulo 2, seção 2.6): eles mostram que a resposta à pergunta do trabalho
-depende tanto da camada de segmentação quanto da rede de marcadores. O registro completo, com todas as tabelas, está em
-[11-oraculos.md](../estudo/11-oraculos.md). Este capítulo resume o método e os resultados que importam para o texto.
+depende tanto da camada de segmentação quanto da rede de marcadores. Este capítulo descreve o método e os resultados.
 
 ## 10.1 Método
 
@@ -45,8 +44,9 @@ O miolo e os centros representam o tipo de marcador que a tese propõe: pequeno 
 **Medidas.** Dice, precisão, revocação e razão de massa por imagem (capítulo 1, seção 1.6), resumidos pela média e pelo número
 de imagens, entre as 37, em que a configuração supera o Cellpose.
 
-**Reprodução.** Notebook `notebooks/exploration/oraculo_negativo.ipynb`; resultados em
-`docs/estudo/resultados/oraculo_negativo/` (CSV por imagem, resumo, configuração com commit e hash do checkpoint, figuras). A
+**Reprodução.** Notebook [oraculo_negativo.ipynb](../notebooks/exploration/oraculo_negativo.ipynb); resultados em
+[`docs/resultados/oraculo_negativo/`](resultados/oraculo_negativo/) (CSV por imagem, resumo, configuração com commit e hash do
+checkpoint, figuras). A
 execução salva é a do Colab com GPU T4; uma execução independente em CPU deu os mesmos números, com diferença máxima de
 $2 \times 10^{-5}$ no Dice.
 
@@ -54,7 +54,8 @@ $2 \times 10^{-5}$ no Dice.
 
 Dice médio no treino; entre parênteses, as imagens (de 37) que superam o Cellpose. Para cada célula foi escolhido o melhor
 limiar de saída (de 0,5 a 0,9) e o melhor recorte opcional da saída pela máscara dilatada do Cellpose, nas mesmas imagens; os
-valores são, por isso, levemente otimistas ([11-oraculos.md §4.1](../estudo/11-oraculos.md)).
+valores são, por isso, levemente otimistas. O melhor limiar foi 0,5 para todos os marcadores pequenos e de 0,5 a 0,8 para os
+grandes (GT inteiro e máscara do Cellpose).
 
 | Positivo | nenhum | fundo Cellpose 3 px | 8 px | esparso | complemento | fundo GT 3 px (teto) |
 |---|---|---|---|---|---|---|
@@ -99,8 +100,8 @@ O que esses números dizem:
 ## 10.3 Resultado com outras resoluções e com blocos
 
 O ScribblePrompt expande pouco em 256². A segunda pergunta foi se outra forma de apresentar a imagem muda isso. Foram comparados
-seis modos ([11-oraculos.md §7](../estudo/11-oraculos.md); notebook `notebooks/exploration/oraculo_resolucao.ipynb`; resultados
-só nas saídas do notebook):
+seis modos (notebook [oraculo_resolucao.ipynb](../notebooks/exploration/oraculo_resolucao.ipynb); resultados só nas saídas do
+notebook):
 
 | Modo | O que entra na rede | Núcleo mediano na entrada (40×) |
 |---|---|---|
@@ -151,22 +152,10 @@ Dice médio no limiar 0,5 (entre parênteses, imagens que superam o Cellpose no 
 - Uma única interação, sem a predição anterior como entrada. O ScribblePrompt foi treinado com interações sucessivas.
 - Na seção 10.2, limiar e recorte foram escolhidos nas mesmas imagens em que são medidos.
 - Só as 37 imagens de treino; as três em 20× são uma amostra pequena.
-- O oráculo de resolução não tem os resultados salvos em arquivo, só nas saídas do notebook
-  ([08-pendencias.md, PD-47](../estudo/08-pendencias.md#pd-47)).
-- Existe um oráculo anterior, feito com a rasterização antiga do GT e 30 imagens. Os números dele não devem ser usados.
-
-## Para o artigo
-
-- **Métodos:** a definição de oráculo e os marcadores e negativos da seção 10.1.
-- **Resultados:** a tabela principal da seção 10.2 (ou uma versão reduzida: GT inteiro, miolo e centros, com nenhum negativo,
-  fundo do Cellpose e fundo do GT) e as linhas do miolo e do GT inteiro da seção 10.3.
-- **Figuras:** as três figuras de `docs/estudo/resultados/oraculo_negativo/` (entradas, resolução e saídas); a de saídas mostra o
-  anel de borda perdida sem negativo.
-- **Discussão:** a camada expande pouco em 256²; a informação de borda vem do negativo; a expansão depende da resolução de
-  entrada; o complemento como negativo é prejudicial.
-- **Limitações:** seção 10.4.
+- O oráculo de resolução não tem os resultados salvos em arquivo, só nas saídas do notebook.
+- Um oráculo anterior, feito com outra rasterização do GT e só 30 das 37 imagens de treino, não é comparável e não é usado aqui.
 
 ## Referências
 
 - Wong, H. E.; Rakic, M.; Guttag, J.; Dalca, A. V. (2024). ScribblePrompt: fast and flexible interactive segmentation for
-  any biomedical image. arXiv:2312.07381v3. *Conferida.*
+  any biomedical image. arXiv:2312.07381v3.

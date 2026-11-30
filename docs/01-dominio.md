@@ -8,12 +8,11 @@ capítulo 3, e o método, a partir do capítulo 4.
 
 A histopatologia estuda tecidos ao microscópio para diagnosticar doenças, em especial o câncer. O tecido retirado do
 paciente é fixado, incluído em parafina e cortado em fatias de poucos micrômetros de espessura. As fatias são montadas em
-lâminas de vidro e coradas, porque o tecido sem coloração é quase transparente [referência a reunir].
+lâminas de vidro e coradas.
 
 Na patologia digital, a lâmina inteira é digitalizada por um scanner, e o resultado é uma imagem de lâmina inteira
-(*whole slide image*, WSI) (Kumar et al., 2020), com dezenas de milhares de pixels de lado [referência a reunir]. Imagens
-desse tamanho não cabem inteiras na memória de uma placa de vídeo junto com uma rede neural. Por isso os trabalhos de
-segmentação processam recortes da imagem: a U-Net, por exemplo, segmenta imagens grandes bloco a bloco, com blocos
+(*whole slide image*, WSI) (Kumar et al., 2020). Processar uma imagem desse tamanho de uma vez tem custo computacional
+alto, e por isso os trabalhos de segmentação processam recortes da imagem: a U-Net, por exemplo, segmenta imagens grandes bloco a bloco, com blocos
 sobrepostos (Ronneberger et al., 2015). O próprio MoNuSeg, conjunto usado neste projeto, foi montado assim: como processar
 imagens de lâmina inteira tem custo computacional alto, os autores tiraram de cada uma um recorte de 1000 × 1000 pixels de
 uma região densa em núcleos, das imagens do arquivo TCGA (*The Cancer Genome Atlas*) (Kumar et al., 2017).
@@ -38,8 +37,7 @@ menor.
 | 40× | cerca de 0,25 µm | cerca de 250 µm | 21,3 px (cerca de 5,3 µm) |
 | 20× | 0,5005 µm | cerca de 500 µm | 12,2 px (cerca de 6,1 µm) |
 
-O diâmetro é o do círculo de mesma área que o contorno anotado; valores medidos nos 51 XMLs (ver
-[11-oraculos.md](../estudo/11-oraculos.md), tabela de termos). Em micrômetros, os núcleos têm praticamente o mesmo tamanho
+O diâmetro é o do círculo de mesma área que o contorno anotado; os valores foram medidos nos 51 XMLs. Em micrômetros, os núcleos têm praticamente o mesmo tamanho
 nos dois aumentos. Para a rede neural, que só conta pixels, os núcleos das imagens em 20× parecem ter metade do tamanho.
 
 ## 1.2 A coloração H&E
@@ -66,7 +64,7 @@ Por isso a segmentação de núcleos é um módulo central de vários fluxos de 
 
 Fazer isso à mão é caro. Uma única imagem do MoNuSeg, que cobre cerca de 250 × 250 µm de tecido em 40×, tem em média 652
 núcleos anotados no treino (24.140 em 37 imagens) e 478 no teste (6.697 em 14 imagens), cada um com o contorno desenhado
-(contagem das regiões nos XMLs, [data_source/README.md](../../data_source/README.md)). Esse custo de anotação é o que motiva
+(contagem das regiões nos XMLs, [data_source/README.md](../data_source/README.md)). Esse custo de anotação é o que motiva
 métodos automáticos e, no caso deste projeto, métodos que reduzem o trabalho humano na segmentação interativa (capítulo 2).
 
 ## 1.4 O que torna a tarefa difícil
@@ -75,12 +73,11 @@ métodos automáticos e, no caso deste projeto, métodos que reduzem o trabalho 
   ou dois pixels na borda já pesam na métrica de um objeto tão pequeno.
 - **Núcleos que se tocam ou se sobrepõem.** Em tecidos densos, os núcleos encostam uns nos outros, e a fronteira entre dois
   deles pode não ter contraste nenhum. No MoNuSeg, os contornos anotados chegam a se sobrepor (seção 1.5).
-- **Variedade de aparência.** Tipos celulares diferentes têm núcleos de tamanhos e texturas diferentes; linfócitos, por
-  exemplo, têm núcleos pequenos e muito escuros [referência a reunir].
+- **Variedade de aparência.** Tipos celulares diferentes têm núcleos de tamanhos e texturas diferentes.
 - **Variação de cor e de escala.** A coloração muda entre instituições (seção 1.2), e o aumento muda o tamanho do núcleo em
   pixels (seção 1.1).
 - **Desequilíbrio entre classes, moderado.** Os pixels de núcleo são, em média, 24,4% da imagem no treino (de 10,6% a 40,0%
-  conforme a imagem) e 20,0% no teste (de 9,4% a 28,0%). Medido em 2026-10-17 sobre as máscaras binárias de
+  conforme a imagem) e 20,0% no teste (de 9,4% a 28,0%), medidos sobre as máscaras binárias de
   `data_source/MoNuSegPreprocessed/{train,test}/ground_truth/`.
 
 ## 1.5 Segmentação semântica e segmentação por instância
@@ -95,16 +92,16 @@ Há dois jeitos de definir a tarefa:
 As anotações do MoNuSeg são por instância: cada núcleo é um polígono no XML (Kumar et al., 2017). Este projeto, porém, trabalha
 com segmentação **semântica**. Os polígonos do XML são rasterizados numa máscara por instância, e o ground truth usado no
 treino e na avaliação é a versão binária dela: todo pixel com algum núcleo vale 1
-([monuseg_dataset.py:124-125](../../src/data/load/monuseg_dataset.py#L124-L125)). A saída do método também é uma máscara
-binária. A escolha segue uma sugestão do coordenador do trabalho e está registrada no capítulo 12.
+([monuseg_dataset.py:124-125](../src/data/load/monuseg_dataset.py#L124-L125)). A saída do método também é uma máscara
+binária, e por isso a avaliação é semântica, por pixel (ver o [capítulo 12](12-decisoes.md), seção 12.1).
 
 A consequência é que núcleos que se tocam viram uma região só. No GT binário atual, as 24.140 regiões anotadas do treino
 formam 19.326 componentes conexos, 20% a menos; no teste, 6.697 regiões formam 6.221 componentes, 7% a menos (componentes com
-vizinhança de 8 pixels, medido em 2026-10-17 sobre as mesmas máscaras da seção 1.4). A perda se concentra nas imagens
-densas do treino: só as três imagens em 20×, com núcleos pequenos e muito próximos, respondem por 27% dos componentes perdidos
-(mesma medida; ver também [08-pendencias.md, PD-24](../estudo/08-pendencias.md#pd-24)). A máscara por instância não vai para
+vizinhança de 8 pixels, medidos sobre as mesmas máscaras da seção 1.4). A perda se concentra nas imagens densas do treino:
+só as três imagens em 20×, com núcleos pequenos e muito próximos, respondem por 27% dos componentes perdidos (mesma medida). A
+máscara por instância não vai para
 o treino nem para a avaliação; ela só é usada para construir o mapa de distância de uma das perdas
-([distance_map_step.py](../../src/pipeline/steps/preprocessing/distance_map_step.py); capítulo 8).
+([distance_map_step.py](../src/pipeline/steps/preprocessing/distance_map_step.py); capítulo 8).
 
 Para segmentação por instância, a literatura usa métricas próprias, como o *Aggregated Jaccard Index* (AJI), proposto junto
 com o MoNuSeg (Kumar et al., 2017), e a *Panoptic Quality* (PQ) (Kirillov et al., 2019). Elas não se aplicam diretamente a uma
@@ -116,7 +113,7 @@ portanto, não são comparáveis aos da classificação do desafio.
 
 A avaliação compara, pixel a pixel, a máscara prevista com o ground truth. Antes da comparação, a predição contínua (por
 exemplo, a saída de uma sigmoide) é binarizada com o limiar 0,5, e o ground truth é tomado como `> 0`
-([metrics.py](../../src/evaluation/metrics.py)). Cada pixel cai então em um de quatro casos: verdadeiro positivo (TP),
+([metrics.py](../src/evaluation/metrics.py)). Cada pixel cai então em um de quatro casos: verdadeiro positivo (TP),
 falso positivo (FP), falso negativo (FN) ou verdadeiro negativo (TN). As métricas usadas no projeto são:
 
 | Métrica | Fórmula | O que diz |
@@ -137,7 +134,7 @@ Algumas relações úteis para ler os resultados:
 - precisão e revocação separam os dois tipos de erro que o Dice mistura. Um método que "incha" os núcleos tem revocação alta
   e precisão baixa, e a razão de massa acima de 1 mostra isso de forma direta. Esse diagnóstico é usado no capítulo 11;
 - quando a imagem (ou um recorte dela) não tem núcleo nem predição, Dice e IoU valem 1 por convenção; quando não há pixel
-  previsto, a precisão vale 1; quando o GT está vazio, a revocação vale 1 ([metrics.py](../../src/evaluation/metrics.py)).
+  previsto, a precisão vale 1; quando o GT está vazio, a revocação vale 1 ([metrics.py](../src/evaluation/metrics.py)).
 
 As métricas são calculadas **por imagem**, e o resultado de um método é a média sobre as imagens. Isso é diferente de somar
 TP, FP e FN de todas as imagens e calcular um Dice só: na soma, as imagens com mais núcleos pesariam mais. O cálculo por
@@ -146,29 +143,19 @@ comparação usada em todo o trabalho (capítulo 9).
 
 A perda usada no treino é uma versão contínua do Dice, calculada sem binarizar a predição. Ela é apresentada no capítulo 8.
 
-## Para o artigo
-
-- **Introdução:** seções 1.1 a 1.3, em versão curta: patologia digital, H&E, a importância dos núcleos e o custo da anotação.
-  Precisam das referências marcadas.
-- **Dados (Métodos):** os números das seções 1.1, 1.4 e 1.5 (escala, fração de pixels de núcleo, fusão dos núcleos no GT
-  binário) complementam o capítulo 3.
-- **Métricas (Métodos):** a seção 1.6, com as fórmulas, o limiar, a média por imagem e a comparação pareada.
-- **Limitações:** a avaliação semântica não separa núcleos que se tocam e não é comparável ao AJI do desafio (seção 1.5).
-
 ## Referências
 
-- Dice, L. R. (1945). Measures of the amount of ecologic association between species. *Ecology*, 26(3), 297-302. *A conferir.*
+- Dice, L. R. (1945). Measures of the amount of ecologic association between species. *Ecology*, 26(3), 297-302.
 - Elston, C. W.; Ellis, I. O. (1991). Pathological prognostic factors in breast cancer. I. The value of histological grade in
-  breast cancer: experience from a large study with long-term follow-up. *Histopathology*, 19(5), 403-410. *A conferir.*
+  breast cancer: experience from a large study with long-term follow-up. *Histopathology*, 19(5), 403-410.
 - Fischer, A. H.; Jacobson, K. A.; Rose, J.; Zeller, R. (2008). Hematoxylin and eosin staining of tissue and cell sections.
-  *Cold Spring Harbor Protocols*. *A conferir.*
-- Jaccard, P. (1912). The distribution of the flora in the alpine zone. *New Phytologist*, 11(2), 37-50. *A conferir.*
-- Kirillov, A.; He, K.; Girshick, R.; Rother, C.; Dollár, P. (2019). Panoptic segmentation. *CVPR*. *A conferir.*
+  *Cold Spring Harbor Protocols*.
+- Jaccard, P. (1912). The distribution of the flora in the alpine zone. *New Phytologist*, 11(2), 37-50.
+- Kirillov, A.; He, K.; Girshick, R.; Rother, C.; Dollár, P. (2019). Panoptic segmentation. *CVPR*.
 - Kumar, N.; Verma, R.; Sharma, S.; Bhargava, S.; Vahadane, A.; Sethi, A. (2017). A dataset and a technique for generalized
   nuclear segmentation for computational pathology. *IEEE Transactions on Medical Imaging*, 36(7), 1550-1560.
-  doi:10.1109/TMI.2017.2677499. Citação exigida pelos autores do MoNuSeg. *Conferida* (seções I, II-A e III).
+  doi:10.1109/TMI.2017.2677499. Citação exigida pelos autores do MoNuSeg.
 - Kumar, N. et al. (2020). A multi-organ nucleus segmentation challenge. *IEEE Transactions on Medical Imaging*, 39(5),
-  1380-1391. doi:10.1109/TMI.2019.2947628. Citação exigida pelos autores do MoNuSeg. *Conferida* no manuscrito aceito
-  (resumo, seções II-A e III); volume e páginas vêm de repositórios institucionais.
+  1380-1391. doi:10.1109/TMI.2019.2947628. Citação exigida pelos autores do MoNuSeg.
 - Ronneberger, O.; Fischer, P.; Brox, T. (2015). U-Net: convolutional networks for biomedical image segmentation. *MICCAI*.
-  arXiv:1505.04597. *Conferida* (seção 2 e figura 2, estratégia de blocos sobrepostos).
+  arXiv:1505.04597.

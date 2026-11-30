@@ -24,15 +24,14 @@ participantes (Kumar et al., 2020). O conjunto de treino do desafio é o conjunt
 | Treino do desafio | 6 | 6 | 6 | 6 | 2 | 2 | 2 | | | 30 |
 | Teste | 2 | | 3 | 2 | 2 | 1 | | 2 | 2 | 14 |
 
-A licença é a CC BY-NC-SA 4.0 (atribuição, uso não comercial, mesma licença) (página de dados do desafio, consultada em
-2026-10-17).
+A licença é a CC BY-NC-SA 4.0 (atribuição, uso não comercial, mesma licença) (página de dados do desafio).
 
 **A versão usada.** Os artigos descrevem 30 imagens de treino, com 21.623 núcleos, e 14 de teste, com cerca de 7.223 núcleos
-(Kumar et al., 2020). O pacote de treino baixado da página do desafio em 2026-09-29 traz **37 imagens** e 24.140 contornos;
-as 30 imagens que coincidem com uma cópia anterior são idênticas a ela. O teste traz as 14 imagens e 6.697 contornos
-([data_source/README.md](../../data_source/README.md); [08-pendencias.md, PD-23](../estudo/08-pendencias.md#pd-23)). A
-descrição do MoNuSeg no artigo do Cellpose-SAM também fala em 37 imagens de treino e 14 de teste (Pachitariu et al., 2025).
-O trabalho usa as 37 + 14 imagens. Os arquivos estão sem alteração de conteúdo (conferido por SHA-256); só a organização das
+(Kumar et al., 2020). O pacote de treino distribuído pela página do desafio traz **37 imagens** e 24.140 contornos, sete
+imagens a mais que o descrito nos artigos. O teste traz as 14 imagens e 6.697 contornos
+([data_source/README.md](../data_source/README.md)). A descrição do MoNuSeg no artigo do Cellpose-SAM também fala em
+37 imagens de treino e 14 de teste (Pachitariu et al., 2025).
+O trabalho usa as 37 + 14 imagens. Os arquivos estão sem alteração de conteúdo (verificado por SHA-256); só a organização das
 pastas foi ajustada.
 
 Duas diferenças entre os artigos e os arquivos ficam sem explicação: os órgãos das 7 imagens de treino a mais não estão nos
@@ -40,7 +39,7 @@ artigos, e o teste tem 6.697 contornos nos XMLs, contra cerca de 7.223 núcleos 
 
 Cada imagem tem 1000 × 1000 pixels RGB e vem de um paciente diferente. Os 51 identificadores de paciente do TCGA (os doze
 primeiros caracteres do nome do arquivo) são todos distintos, e nenhum paciente aparece no treino e no teste ao mesmo tempo
-(conferido em 2026-10-17 nos nomes dos arquivos).
+(segundo os nomes dos arquivos).
 
 **Citações exigidas.** Quem usa os dados deve citar Kumar et al. (2017) e Kumar et al. (2020).
 
@@ -67,7 +66,7 @@ imagem. É o formato do Aperio ImageScope, o software usado na anotação (Kumar
 ## 3.3 Do contorno à máscara
 
 As anotações são polígonos, e a rede trabalha com pixels. A conversão é feita por
-[xml_to_instance_mask](../../src/data/load/monuseg_dataset.py) com quatro regras:
+[xml_to_instance_mask](../src/data/load/monuseg_dataset.py) com quatro regras:
 
 1. **Um pixel pertence ao núcleo se o seu centro cai dentro do polígono.** As coordenadas do XML seguem a convenção de canto:
    `X = 0` é a borda esquerda do pixel 0, e o centro do pixel `(linha r, coluna c)` fica em `(c + 0,5, r + 0,5)`.
@@ -83,27 +82,26 @@ O resultado é uma máscara por instância. O ground truth binário usado no tre
 **Diferença em relação aos autores do MoNuSeg.** Na sobreposição, os autores atribuíram cada pixel ao **maior** núcleo que o
 contém (Kumar et al., 2017, seção III); a regra 3 acima faz o contrário. A escolha só afeta a máscara por instância, que é
 usada no mapa de distância (capítulo 8); o GT binário é o mesmo nas duas regras. Com a regra do menor, nenhum núcleo some por
-inteiro ([08-pendencias.md, PD-07](../estudo/08-pendencias.md#pd-07)). A regra do maior segue a convenção dos autores, mas apaga
-núcleos pequenos cobertos por um maior: aplicada às mesmas máscaras, ela apaga 2 núcleos inteiros no treino e nenhum no teste
-(medido em 2026-11-08, mesma fonte). A regra do menor foi mantida (capítulo 12, D-56). Como a configuração final não usa o
-mapa de distância, essa escolha não afeta nenhum resultado final.
+inteiro. A regra do maior segue a convenção dos autores, mas apaga núcleos pequenos cobertos por um maior: aplicada às mesmas
+máscaras, ela apaga 2 núcleos inteiros no treino e nenhum no teste. Por isso a regra do menor é a usada (ver o
+[capítulo 12](12-decisoes.md), seção 12.2). Como a configuração final não usa o mapa de distância, essa escolha não afeta
+nenhum resultado final.
 
 **Por que o centro do pixel.** Pintar todo pixel tocado pela borda do polígono, o que faz o preenchimento de polígonos do
 OpenCV (`cv2.fillPoly`), deixa a máscara cerca de 10% maior que a área anotada. Com a regra do centro, a área rasterizada fica
-a 0,995 (treino) e 1,010 (teste) da área anotada, somando todas as imagens, e a máscara fica mais alinhada com a segmentação do Cellpose
-([09-correcoes-pontuais.md §13](../estudo/09-correcoes-pontuais.md)). Hipótese: o fato de essa convenção acertar a área
+a 0,995 (treino) e 1,010 (teste) da área anotada, somando todas as imagens, e a máscara fica mais alinhada com a segmentação
+do Cellpose. Hipótese: o fato de essa convenção acertar a área
 indica que é a convenção usada na anotação; nenhum documento do desafio confirma isso.
 
 Com essas regras, das 24.140 regiões do treino, 24.135 são válidas e 24.133 ocupam pelo menos um pixel; no teste, as 6.697
-são válidas e ocupam pixels (mesma fonte). A contagem de regiões válidas do treino pode mudar em uma unidade entre
+são válidas e ocupam pixels. A contagem de regiões válidas do treino pode mudar em uma unidade entre
 ambientes, porque a área de um contorno de três pontos quase alinhados sai 0 ou 7·10⁻¹² conforme a máquina; a máscara é a mesma
-nos dois casos, e o número que não depende do ambiente é o de regiões que ocupam pixels, 24.133
-([08-pendencias.md, PD-51](../estudo/08-pendencias.md#pd-51)). Os polígonos se sobrepõem pouco: 1,00% dos pixels de núcleo do treino e 0,25% do
-teste são cobertos por mais de um polígono ([08-pendencias.md, PD-07](../estudo/08-pendencias.md#pd-07)).
+nos dois casos, e o número que não depende do ambiente é o de regiões que ocupam pixels, 24.133. Os polígonos se sobrepõem
+pouco: 1,00% dos pixels de núcleo do treino e 0,25% do teste são cobertos por mais de um polígono.
 
 ## 3.4 O que foi medido
 
-Medido em 2026-10-17 sobre os XMLs e as máscaras de `data_source/MoNuSegPreprocessed/`. "Diâmetro" é o diâmetro do círculo
+Medido sobre os XMLs e as máscaras de `data_source/MoNuSegPreprocessed/`. "Diâmetro" é o diâmetro do círculo
 de mesma área que o contorno anotado.
 
 | | Treino | Teste |
@@ -171,15 +169,14 @@ O que não depende do treino é calculado uma vez e salvo em disco. O notebook
 | `rgba` | 1000 × 1000 × 4, float32 | RGB em $[0,1]$ e a máscara do Cellpose |
 | `distance_map` | 1000 × 1000, float32 | mapa de distância por núcleo, em $[0,1]$ |
 
-A máscara por instância do GT não é salva; ela só é usada para calcular o mapa de distância. A versão atual dos dados
-derivados foi gerada em 2026-10-07 (`meta.json`), com o código do commit `308ba92`. Esse `meta.json` não registra o
-commit nem os parâmetros do Cellpose (a procedência foi acrescentada ao notebook logo depois); os parâmetros ficam comprovados
-pela reprodução: o Dice do Cellpose em cada imagem de treino é idêntico ao medido com os parâmetros padrão (capítulo 5, seção
-5.3). Nas 51 imagens, a imagem, o RGBA, o GT e o mapa de distância gravados são iguais aos que o código atual produz a partir
-dos XMLs e da segmentação gravada; a segmentação do Cellpose em si não foi refeita, porque exige GPU (conferido em 2026-11-08; [08-pendencias.md, PD-54](../estudo/08-pendencias.md#pd-54)). Se o Cellpose não carregar, o notebook para com erro em vez de seguir com
-outra entrada.
+A máscara por instância do GT não é salva; ela só é usada para calcular o mapa de distância. Os dados derivados versionados
+foram gerados com o código do commit `308ba92`. O `meta.json` deles não registra o commit nem os parâmetros do Cellpose; os
+parâmetros ficam comprovados pela reprodução: o Dice do Cellpose em cada imagem de treino é idêntico ao medido com os
+parâmetros padrão (capítulo 5, seção 5.3). Nas 51 imagens, a imagem, o RGBA, o GT e o mapa de distância gravados são iguais
+aos que o código atual produz a partir dos XMLs e da segmentação gravada; a segmentação do Cellpose em si não foi refeita
+nessa verificação, porque exige GPU. Se o Cellpose não carregar, o notebook para com erro em vez de seguir com outra entrada.
 
-**Leitura nos experimentos.** A função [load_preprocessed](../../src/data/load/preprocessed_dataset.py) lê os `.npy` de um split
+**Leitura nos experimentos.** A função [load_preprocessed](../src/data/load/preprocessed_dataset.py) lê os `.npy` de um split
 uma vez. Ela renomeia a segmentação do Cellpose para `cellpose_segmentation`, porque a chave `segmentation` é usada depois
 pela saída da camada de segmentação (apêndice A). Duas variantes da entrada são montadas na leitura, sem rodar o Cellpose de
 novo: o quarto canal do RGBA pode ser a probabilidade do Cellpose em vez da máscara, e um canal de fundo pode ser derivado da
@@ -187,7 +184,7 @@ segmentação do Cellpose (capítulo 7).
 
 **Aumentação.** A cada época, cada imagem recebe uma rotação de 0°, 90°, 180° ou 270° e espelhamentos horizontal e vertical
 (probabilidade 0,5 cada), aplicados juntos a todas as chaves
-([PreprocessedDataset](../../src/data/load/preprocessed_dataset.py)). Como são só rotações de 90° e espelhamentos, o mapa de
+([PreprocessedDataset](../src/data/load/preprocessed_dataset.py)). Como são só rotações de 90° e espelhamentos, o mapa de
 distância continua válido sem ser recalculado. Opcionalmente, o treino usa recortes em posição sorteada em vez da imagem
 inteira (capítulo 9).
 
@@ -200,41 +197,28 @@ divisão entre treino e teste, a escala de cada imagem no cabeçalho do XML, a l
 artigos; três imagens de treino estão em 20× e quatro não informam a escala; os 51 pacientes são distintos, e nenhum aparece no
 treino e no teste.
 
-**É escolha deste trabalho:**
+**É escolha deste trabalho** (motivos no [capítulo 12](12-decisoes.md), seções 12.1 e 12.2):
 
-- usar as 37 imagens de treino do pacote atual (capítulo 12, D-07);
-- rasterizar pelo centro do pixel (D-08). A convenção de canto do pixel é deduzida dos dados, porque é a única que acerta a área
+- usar as 37 imagens de treino do pacote atual;
+- rasterizar pelo centro do pixel. A convenção de canto do pixel é deduzida dos dados, porque é a única que acerta a área
   anotada nos dois conjuntos; nenhum documento do desafio a confirma (hipótese);
-- descartar os contornos com menos de 3 vértices ou área zero (D-08);
-- dar o pixel ao menor núcleo na sobreposição, ao contrário dos autores (D-08 e D-56);
-- avaliar contra o GT binário, em que núcleos que se tocam se fundem (D-04, sugestão do coordenador);
-- reorganizar as pastas do pacote, sem alterar o conteúdo de nenhum arquivo (conferido por SHA-256);
-- manter os dados no repositório público (D-10), sob a licença deles, com o código sob a licença MIT (D-57).
+- descartar os contornos com menos de 3 vértices ou área zero;
+- dar o pixel ao menor núcleo na sobreposição, ao contrário dos autores;
+- avaliar contra o GT binário, em que núcleos que se tocam se fundem, porque a saída do método é binária;
+- reorganizar as pastas do pacote, sem alterar o conteúdo de nenhum arquivo (verificado por SHA-256);
+- manter os dados no repositório público, sob a licença deles, com o código sob a licença MIT.
 
-**O que foi conferido.** Na revisão final do projeto (2026-11-08), os números deste capítulo foram recalculados a partir dos XMLs
-e dos arquivos derivados: o GT gravado é idêntico, pixel a pixel, à rasterização do código atual nas 37 imagens de treino e nas
-14 de teste, e as contagens, áreas e fusões das seções 3.3 e 3.4 se confirmaram
-([08-pendencias.md, PD-07](../estudo/08-pendencias.md#pd-07)).
-
-## Para o artigo
-
-- **Dados (Métodos):** seção 3.1 (origem, licença, citações exigidas), a versão usada (37 + 14, com a diferença em relação
-  às 30 imagens da página) e a separação por paciente; seção 3.3 (a regra de rasterização, em uma frase); a primeira tabela
-  da seção 3.4, em versão resumida.
-- **Detalhe que vale uma nota:** rasterizar os contornos com `cv2.fillPoly` aumenta a área dos núcleos em cerca de 10%
-  (seção 3.3). Hipótese: outros trabalhos que convertem os XMLs dessa forma avaliam contra um GT inflado; conferir antes de
-  afirmar.
-- **Discussão:** treino e teste com perfis diferentes, inclusive na escala (seção 3.4).
-- **Limitações:** conjunto pequeno (37 imagens de treino) e um único conjunto de dados.
+**Verificação.** Os números deste capítulo foram recalculados a partir dos XMLs e dos arquivos derivados: o GT gravado é
+idêntico, pixel a pixel, à rasterização do código atual nas 37 imagens de treino e nas 14 de teste, e as contagens, áreas e
+fusões das seções 3.3 e 3.4 se confirmaram.
 
 ## Referências
 
 - Kumar, N.; Verma, R.; Sharma, S.; Bhargava, S.; Vahadane, A.; Sethi, A. (2017). A dataset and a technique for generalized
   nuclear segmentation for computational pathology. *IEEE Transactions on Medical Imaging*, 36(7), 1550-1560.
-  doi:10.1109/TMI.2017.2677499. Citação exigida pelo desafio. *Conferida* (seção III).
+  doi:10.1109/TMI.2017.2677499. Citação exigida pelo desafio.
 - Kumar, N. et al. (2020). A multi-organ nucleus segmentation challenge. *IEEE Transactions on Medical Imaging*, 39(5),
-  1380-1391. doi:10.1109/TMI.2019.2947628. Citação exigida pelo desafio. *Conferida* no manuscrito aceito (resumo, seção III,
-  tabela II).
+  1380-1391. doi:10.1109/TMI.2019.2947628. Citação exigida pelo desafio.
 - Pachitariu, M.; Rariden, M.; Stringer, C. (2025). Cellpose-SAM: superhuman generalization for cellular segmentation.
-  *bioRxiv*, doi:10.1101/2025.04.28.651001. *Conferida* (descrição dos conjuntos de dados).
-- MoNuSeg Grand Challenge, página de dados. <https://monuseg.grand-challenge.org/Data/>. *Conferida* em 2026-10-17.
+  *bioRxiv*, doi:10.1101/2025.04.28.651001.
+- MoNuSeg Grand Challenge, página de dados. <https://monuseg.grand-challenge.org/Data/>.

@@ -4,7 +4,7 @@ Este capítulo reúne os experimentos de treino feitos com os dados e o protocol
 retreinar com os modelos gravados, a editabilidade dos marcadores e o diagnóstico dos marcadores aprendidos. Os oráculos, que não
 envolvem treino, estão no capítulo 10. Os números são da validação cruzada nas 37 imagens de treino, salvo quando indicado.
 
-**Resultado final (experimentos encerrados em 2026-10-27).** A configuração escolhida pela validação cruzada,
+**Resultado final.** A configuração escolhida pela validação cruzada,
 `recortes_negativo_r2_fechamento`, chega a Dice 0,8402 na validação cruzada com a inferência final (sobreposição de 1/2 e TTA),
 contra 0,8450 do Cellpose, e a **0,8333 no teste, contra 0,8370 do Cellpose** (−0,0037; Wilcoxon p = 0,12). O marcador fechado dá
 um único componente de marcador a 89% das regiões do GT na validação cruzada e a 96% no teste. **O pipeline sem o FMBS chega ao
@@ -30,14 +30,18 @@ experimentos seguiram uma ordem, uma mudança de cada vez:
 | configuração final | `recortes_negativo_r2_fechamento` | `recortes_negativo` com faixa do canal de fundo de 2 px e fechamento de 3 px no treino e na avaliação |
 | perdas da tese sobre a configuração final | `recortes_negativo_r2_fechamento_tese` | o anterior + Size (0,1) + Dmap (0,1) |
 
-Não rodaram: `recortes_negativo_tese` e `recortes_negativo_tese_bce` (substituídos pela rodada única da etapa atual) e
+Não rodaram: `recortes_negativo_tese` e `recortes_negativo_tese_bce` (substituídos pela rodada única com as perdas da tese sobre a configuração final) e
 `recortes_negativo_bce_dmap` (interrompido por falta de memória na GPU); também `dice_dmap`, `tese` e `rmse`, da etapa da imagem
 inteira. Os três primeiros experimentos da tabela estão em `notebooks/experiments/legado/`, porque avaliaram também o teste
 (capítulo 9, seção 9.9).
 
-Resultados em `docs/estudo/resultados/<experimento>/`. A pasta do `recortes_negativo_r2_fechamento` ainda não está no repositório;
-os números dele vêm das saídas do notebook, registradas em [09-correcoes-pontuais.md §18.26](../estudo/09-correcoes-pontuais.md).
-O `recortes_negativo_r2_fechamento_tese` rodou em 2026-10-26 (commit `5fabf43`).
+Resultados em [`docs/resultados/<experimento>/`](resultados/): configuração, métricas por imagem da validação, melhor época de
+cada *fold*, curvas e resumo pareado (capítulo 9, seção 9.6). A pasta
+[`recortes_negativo_r2_fechamento/`](resultados/recortes_negativo_r2_fechamento/) contém só o `config.json`, reconstruído a partir
+das saídas gravadas no notebook
+[recortes_negativo_r2_fechamento.ipynb](../notebooks/experiments/recortes_negativo_r2_fechamento.ipynb); os números da validação
+cruzada dessa configuração vêm dessas saídas, e não há CSVs por imagem nem curvas dela (seção 11.8). A pasta do
+`recortes_negativo_r2_fechamento_tese` está completa (commit `5fabf43`).
 
 ## 11.2 Resultados
 
@@ -75,10 +79,10 @@ consistente. Intervalos por *bootstrap* (capítulo 9, seção 9.5).
 | `recortes_negativo_dmap` menos `recortes_negativo` | Dmap | −0,005 | 2 / 35 | $< 0{,}001$ |
 | `recortes_negativo_bce` menos `recortes_negativo` | BCE | −0,002 | 11 / 26 | 0,008 |
 
-Fontes: os `folds.csv` de cada pasta e [08-pendencias.md, PD-52](../estudo/08-pendencias.md#pd-52). As comparações pareadas do
-`recortes_negativo_r2_fechamento` com o `recortes_negativo` e com o `recortes_negativo_r2_fechamento_tese` dependem da pasta de
-resultados dele, que ainda falta; sem ela, a diferença entre os dois últimos (−0,0025 no registro, −0,0022 na inferência final) é
-só entre médias.
+Fontes: os `folds.csv` de cada pasta em `docs/resultados/`. As comparações pareadas do `recortes_negativo_r2_fechamento` com o
+`recortes_negativo` e com o `recortes_negativo_r2_fechamento_tese` dependem dos resultados por imagem dele, que não existem em
+arquivo; por isso, a diferença entre os dois últimos (0,0025 no registro, 0,0022 na inferência final, a favor do
+`recortes_negativo_r2_fechamento`) é só entre médias.
 
 **Teste dos experimentos antigos.** Os três experimentos da estrutura antiga também avaliaram o teste: `base_dice_tv` 0,777,
 `dice_size` 0,789 e `base_negativo` 0,803, contra 0,837 do Cellpose. O teste da configuração final está na seção 11.7.
@@ -86,8 +90,7 @@ só entre médias.
 ## 11.3 Testes sem retreinar
 
 Com os modelos dos *folds* gravados, mudanças fora da MarkerUNet foram testadas sem retreinar, cada imagem prevista pelo modelo do
-*fold* em que ficou de fora. Base: os modelos do `recortes_negativo` (0,8350)
-([09-correcoes-pontuais.md §18.22 e §18.23](../estudo/09-correcoes-pontuais.md)):
+*fold* em que ficou de fora. Base: os modelos do `recortes_negativo` (0,8350):
 
 | Mudança | Dice | Diferença | Melhor / pior |
 |---|---|---|---|
@@ -109,7 +112,7 @@ segmentar menos; retreinado, ele se reequilibra. O capítulo 7 (seções 7.4 e 7
 ## 11.4 Editabilidade do marcador
 
 Medida com as definições do capítulo 9, seção 9.7, sobre o marcador depois do corte em $\tau$; médias por imagem, cada imagem com
-cerca de 650 regiões do GT ([09-correcoes-pontuais.md §18.24 a §18.26](../estudo/09-correcoes-pontuais.md)).
+cerca de 650 regiões do GT.
 
 **O fechamento, sem retreinar** (modelos do `recortes_negativo`, com a melhor inferência):
 
@@ -175,8 +178,8 @@ fechado não foi testado.
 ## 11.5 Diagnóstico dos marcadores aprendidos
 
 Para entender por que o pipeline segmentava a mais, o `base_dice_tv` foi retreinado nos mesmos *folds* (Dice de validação 0,773),
-e a saída foi analisada imagem por imagem ([11-oraculos.md §8](../estudo/11-oraculos.md); notebook
-`notebooks/exploration/diagnostico_marcadores.ipynb`, executado em 2026-10-15; resultados só nas saídas do notebook):
+e a saída foi analisada imagem por imagem (notebook
+[diagnostico_marcadores.ipynb](../notebooks/exploration/diagnostico_marcadores.ipynb); resultados só nas saídas do notebook):
 
 - **o marcador cai nos núcleos:** 91,5% da massa do canal positivo fica dentro do GT, e 87% das regiões do GT recebem marcador;
 - **o excesso é inchaço e fusão:** 61,5% dos falsos positivos ficam a até 3 px do GT, e 28% dos componentes da saída cobrem duas
@@ -216,18 +219,18 @@ de 256², ScribblePrompt em 128², canal de fundo do Cellpose com faixa de 2 px,
 Dice suave como perda, sem nenhuma regularização sobre o marcador** (capítulo 4, seção 4.5). A forma editável do marcador vem do
 fechamento, que é uma operação fixa, e não de uma perda.
 
-**Protocolo do teste** ([09-correcoes-pontuais.md §18.28](../estudo/09-correcoes-pontuais.md); notebook
-`notebooks/experiments/experimento_final.ipynb`):
+**Protocolo do teste** (notebook [experimento_final.ipynb](../notebooks/experiments/experimento_final.ipynb)):
 
-- o modelo final foi treinado com as 37 imagens por **200 épocas**, decisão do autor tomada antes de ver o teste (capítulo 9, seção
-  9.4);
+- o modelo final foi treinado com as 37 imagens por **200 épocas**, número fixado antes de ver o teste para completar a agenda em
+  cosseno, que cobre 200 épocas; a mediana das melhores épocas dos *folds* daria 67 (capítulo 9, seção 9.4);
 - dois números foram declarados antes de rodar: o **registro** (sobreposição de 1/4, sem TTA), a mesma avaliação usada para comparar
   experimentos, e a **inferência final** (sobreposição de 1/2 e TTA), escolhida só nas imagens de treino. **O número principal do
   trabalho é o da inferência final**;
 - as 14 imagens de teste foram avaliadas uma única vez. Uma execução anterior, de 67 épocas, chegou a gravar um modelo, mas o
   resultado dela no teste não foi visto (seção 11.8).
 
-**Resultado** (`docs/estudo/resultados/final_recortes_negativo_r2_fechamento/`, commit `60e89c1`; 14 imagens, todas em 40×):
+**Resultado** ([`docs/resultados/final_recortes_negativo_r2_fechamento/`](resultados/final_recortes_negativo_r2_fechamento/),
+commit `60e89c1`; 14 imagens, todas em 40×):
 
 | Condição | Dice | Precisão | Revocação | Massa | Diferença para o Cellpose (IC 95%) | Imagens acima | Wilcoxon p |
 |---|---|---|---|---|---|---|---|
@@ -235,8 +238,7 @@ fechamento, que é uma operação fixa, e não de uma perda.
 | **inferência final (número principal)** | **0,8333** | 0,786 | 0,892 | 1,15 | **−0,0037 (−0,0071 a −0,0002)** | 3 de 14 | **0,12** |
 | Cellpose | 0,8370 | 0,819 | 0,864 | 1,07 | | | |
 
-O intervalo do registro vem do `resumo.json`; o da inferência final foi calculado em 2026-10-29 a partir de
-`teste_melhor_inferencia.csv`, com o mesmo *bootstrap* do projeto (10.000 reamostragens das imagens, semente 42; capítulo 9, seção
+O intervalo do registro vem do `resumo.json`; o da inferência final foi calculado a partir de `teste_melhor_inferencia.csv`, com o mesmo *bootstrap* do projeto (10.000 reamostragens das imagens, semente 42; capítulo 9, seção
 9.5).
 
 - **O número principal fica 0,0037 abaixo do Cellpose.** O teste de Wilcoxon não acusa diferença (p = 0,12), mas o intervalo de
@@ -264,32 +266,16 @@ O que limita, segundo os resultados e os oráculos:
   marcador (capítulo 10);
 - com o canal de fundo, o marcador pesa pouco na segmentação, e o resultado fica preso ao Cellpose;
 - o erro que sobra é de precisão: bordas infladas e núcleos densos fundidos. Parte parece estar na camada de segmentação, em que o
-  espaço de 1 a 2 px entre núcleos vizinhos some em 128² (hipótese; [08-pendencias.md, PD-40](../estudo/08-pendencias.md#pd-40),
-  leitura transversal).
+  espaço de 1 a 2 px entre núcleos vizinhos some em 128² (hipótese).
 
-**Plano de publicação** (decisão do autor, 2026-10-26): o que já existe sustenta o TCC e um artigo, com o pipeline sem FMBS no
-nível do Cellpose, os marcadores editáveis pelo fechamento, os oráculos e a análise do tamanho do marcador. A edição com cliques
-sobre o marcador fica para um segundo artigo (capítulo 13).
+**O que não está registrado em arquivo** (nada disso muda o número principal):
 
-**Pendências registradas** (nenhuma muda o número principal):
-
-1. regerar os CSVs por imagem e as curvas da validação cruzada do `recortes_negativo_r2_fechamento` a partir dos modelos dos *folds*
-   gravados, sem treinar. Hoje a pasta dele só tem o `config.json`, reconstruído das saídas do notebook, e as comparações pareadas
-   com os outros experimentos dependem desses CSVs;
-2. o modelo de 67 épocas (`final_67_epocas.pt`, no Google Drive do autor) não foi avaliado. Avaliá-lo agora seria olhar o teste uma
-   segunda vez: serviria só como análise registrada do efeito das épocas, nunca para trocar o número principal.
-
-## Para o artigo
-
-- **Resultados:** a tabela da seção 11.2 (com o Cellpose na mesma tabela), as comparações pareadas que contam a sequência de
-  mudanças e a tabela do fechamento da seção 11.4.
-- **Resultados ou discussão:** a editabilidade comparada entre perdas (seção 11.4) e o diagnóstico (seção 11.5).
-- **Discussão:** as leituras das seções 11.6 a 11.8.
-- **Resultados, número principal:** a tabela do teste da seção 11.7, com os dois números declarados antes, o intervalo por
-  *bootstrap* e o Wilcoxon, e a editabilidade no teste.
-- **Limitações:** escolhas de inferência feitas nas mesmas imagens; 200 épocas no treino final sem validação; o diagnóstico, o
-  oráculo de resolução e a validação cruzada da configuração final sem resultados por imagem salvos em arquivo
-  ([08-pendencias.md, PD-47](../estudo/08-pendencias.md#pd-47)).
+1. os resultados por imagem e as curvas da validação cruzada do `recortes_negativo_r2_fechamento`. A pasta dele só tem o
+   `config.json`; os CSVs podem ser regerados a partir dos modelos dos *folds* gravados, sem treinar, e são eles que permitiriam as
+   comparações pareadas com os outros experimentos;
+2. o resultado no teste do modelo de 67 épocas (`final_67_epocas.pt`), gravado por uma execução anterior do treino final. Ele não
+   foi avaliado: avaliá-lo seria olhar o teste uma segunda vez e serviria só como análise do efeito das épocas, nunca para trocar o
+   número principal.
 
 ## Referências
 

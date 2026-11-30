@@ -43,7 +43,7 @@ class ScribblePromptingNetwork(BaseFinalSegmentation):
 
     Recebe um dicionário com as chaves ``"image"`` e ``"scribbles"`` e devolve
     a máscara de segmentação ``(N, 1, H, W)`` em ``[0, 1]``. A imagem é
-    convertida para tons de cinza (como no tutorial do ScribblePrompt) e os
+    convertida para tons de cinza (luma ITU-R BT.601) e os
     scribbles (marcadores da MarkerNet, 1 canal) são expandidos para 2 canais
     (positivo/negativo) antes de alimentar a rede.
 
@@ -282,8 +282,12 @@ class ScribblePromptingNetwork(BaseFinalSegmentation):
     def _prepare_image(self, image: Any, device: torch.device) -> torch.Tensor:
         """Converte a imagem de entrada para ``(N, 1, H, W)`` em tons de cinza.
 
-        Segue o tutorial do ScribblePrompt: converte para grayscale e normaliza
-        para ``[0, 1]``. Tensores já existentes são desanexados do grafo (a
+        Converte RGB em cinza pela luma ITU-R BT.601 (``0,299 R + 0,587 G + 0,114 B``),
+        a mesma do ``Image.convert('L')`` do PIL usado no notebook
+        ``notebooks/prompt_generator.ipynb`` e na demo (``demos/app.py``) do
+        ScribblePrompt. Divide por 255 se algum valor passar de 1, como a demo; o
+        README do ScribblePrompt recomenda normalizar cada imagem por min-max, o
+        que não é feito aqui. Tensores já existentes são desanexados do grafo (a
         imagem é dado de entrada, não parte da otimização).
 
         Args:

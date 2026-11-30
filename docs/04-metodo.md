@@ -60,7 +60,7 @@ poderia aceitar ou corrigir (capítulo 9, seção 9.7).
 
 **O que faz.** O marcador aprendido tende a sair esburacado e partido em vários pedaços dentro de um mesmo núcleo (capítulo 11).
 O fechamento é uma dilatação seguida de uma erosão pelo mesmo elemento estruturante, aqui um disco de raio $r$ px
-([marker_closing_step.py](../../src/pipeline/steps/inference/marker_closing_step.py)):
+([marker_closing_step.py](../src/pipeline/steps/inference/marker_closing_step.py)):
 
 - a **dilatação** troca o valor de cada pixel pelo **máximo** dos valores no disco em volta dele. O marcador "engorda" e os
   buracos e frestas menores que o disco se fecham;
@@ -87,25 +87,25 @@ O raio é o parâmetro; o diâmetro diz o que o fechamento consegue tapar (vãos
 disco de 7 px não cabe); a área é o número de vizinhos comparados pelo máximo e pelo mínimo em cada pixel. A área do círculo
 contínuo de raio 3 é $\pi \cdot 3^2 \approx 28{,}3$; os 29 pixels são a versão dele na grade.
 
-**Três propriedades usadas no projeto**, todas conferidas em testes
-([test_marker_closing_step.py](../../tests/test_marker_closing_step.py)):
+**Três propriedades usadas no projeto**, todas verificadas em testes
+([test_marker_closing_step.py](../tests/test_marker_closing_step.py)):
 
 - o fechamento é **extensivo**: nunca diminui o marcador, só tapa (Maragos e Schafer, 1987);
 - ele **comuta com o corte em $\tau$**: fechar o marcador difuso e depois cortar em $\tau$ dá o mesmo que cortar e depois fechar,
   porque os operadores planos comutam com a limiarização (Maragos e Schafer, 1987) e o corte é crescente e contínuo (dedução
-  conferida num teste). Então dá no mesmo pensar no fechamento sobre o marcador ou sobre os rabiscos que o ScribblePrompt recebe;
+  verificada num teste). Então dá no mesmo pensar no fechamento sobre o marcador ou sobre os rabiscos que o ScribblePrompt recebe;
 - o **gradiente passa** por ele: máximo e mínimo deixam o gradiente seguir para o pixel que vence em cada vizinhança (são
   sub-diferenciáveis, como o max-pooling). Para isso, o fechamento é implementado só com operações de tensor do PyTorch: o tensor
   do marcador é deslocado para cada pixel do disco e combinado com `torch.maximum` (dilatação) ou `torch.minimum` (erosão), sem
   NumPy, SciPy ou OpenCV, que tirariam o marcador do grafo computacional e cortariam o gradiente. O `max_pool2d` não foi usado
   porque a janela dele é quadrada, e o elemento estruturante aqui é um disco. As mesmas operações rodam na CPU e na GPU. Por isso o
-  fechamento pode ficar dentro do treino, e a MarkerUNet aprende sabendo que o marcador será fechado. Conferido de ponta a ponta,
+  fechamento pode ficar dentro do treino, e a MarkerUNet aprende sabendo que o marcador será fechado. Verificado de ponta a ponta,
   com o ScribblePrompt real num recorte de treino: depois do `backward`, o gradiente é não nulo no marcador fechado nos pixels
   acima de $\tau$, no marcador cru nos pixels vencedores do máximo e do mínimo, e nos pesos da MarkerUNet, e nulo nos pesos do
   ScribblePrompt, que é congelado.
 
-**Por que foi incluído.** O coordenador do trabalho sugeriu "tapar os buraquinhos" dos marcadores com uma operação clássica,
-para facilitar a edição humana, o que seria uma contribuição do trabalho. A tese propõe operadores morfológicos como o
+**Por que foi incluído.** Um marcador sem buracos, com um pedaço só por núcleo, é mais fácil de aceitar ou corrigir, e o
+fechamento obtém isso com uma operação clássica, sem pesos e sem perda extra. A tese propõe operadores morfológicos como o
 fechamento como trabalho futuro, para marcadores mais fáceis de editar, lá como uma perda (Fonseca, 2026, seção 7.1.4); aqui ele
 é uma operação sobre o marcador. Nos experimentos, o fechamento de 3 px não mudou o Dice e levou a fração das regiões do GT com
 um único componente de marcador de 18% para 90% (capítulo 11). O raio de 3 px foi escolhido entre 1, 2, 3 e 5 px: com 5 px o
@@ -122,26 +122,26 @@ disco.
 efeito que o marcador tem na segmentação.
 
 Na implementação, cada bloco é um passo (*Step*) de um pipeline que lê e escreve num dicionário compartilhado: a
-[MarkerStep](../../src/pipeline/steps/inference/marker_step.py) grava o marcador em `markers`, a
-[MarkerClosingStep](../../src/pipeline/steps/inference/marker_closing_step.py) grava o marcador fechado em `markers_closed`, e a
-[FrozenSegmentationStep](../../src/pipeline/steps/inference/frozen_segmentation_step.py) lê o marcador indicado e grava a
+[MarkerStep](../src/pipeline/steps/inference/marker_step.py) grava o marcador em `markers`, a
+[MarkerClosingStep](../src/pipeline/steps/inference/marker_closing_step.py) grava o marcador fechado em `markers_closed`, e a
+[FrozenSegmentationStep](../src/pipeline/steps/inference/frozen_segmentation_step.py) lê o marcador indicado e grava a
 segmentação final em `segmentation`. As perdas sobre o marcador olham o marcador cru, `markers` (capítulo 8, seção 8.1). O
 apêndice A descreve essa estrutura.
 
 ## 4.4 Resoluções
 
-As imagens têm 1000 × 1000 pixels, mas nenhuma das duas redes trabalha nessa resolução. O método teve dois modos de operação;
-o atual é o modo por recortes.
+As imagens têm 1000 × 1000 pixels, mas nenhuma das duas redes trabalha nessa resolução. O código oferece dois modos de operação;
+a configuração final usa o modo por recortes.
 
-**Modo imagem inteira (experimentos iniciais).** A imagem é reduzida para a entrada de cada rede e a saída é ampliada de volta:
+**Modo imagem inteira (usado nos primeiros experimentos).** A imagem é reduzida para a entrada de cada rede e a saída é ampliada de volta:
 1000² para 256² na MarkerUNet e no ScribblePrompt, com o núcleo mediano de 21 px (capítulo 3) reduzido a cerca de 5 px. Reduções
 e ampliações são bilineares.
 
-**Modo por recortes (atual).** No treino, cada imagem fornece 4 recortes de 256 × 256 em posições sorteadas a cada época. A
+**Modo por recortes (configuração final).** No treino, cada imagem fornece 4 recortes de 256 × 256 em posições sorteadas a cada época. A
 MarkerUNet vê o recorte sem redução, e o ScribblePrompt o recebe reduzido para 128², com o núcleo mediano em cerca de 10 px. Na
 validação e no teste, a imagem inteira é dividida em blocos de 256 × 256 que se sobrepõem; cada bloco passa pelo pipeline sozinho,
 e as saídas são coladas de volta por média ponderada com uma janela de Hann, que dá menos peso à borda de cada bloco, onde a rede
-vê menos contexto ([tiled_pipeline.py](../../src/pipeline/tiled_pipeline.py)).
+vê menos contexto ([tiled_pipeline.py](../src/pipeline/tiled_pipeline.py)).
 
 A ideia é a da segmentação em blocos sobrepostos da U-Net (Ronneberger et al., 2015) e da inferência por janela deslizante do
 nnU-Net, que sobrepõe os blocos em metade do lado e dá mais peso ao centro de cada um (Isensee et al., 2018, seção 2.4); o MONAI
@@ -157,7 +157,8 @@ blocos; o efeito de cada parte não foi separado.
 ## 4.5 Configuração final
 
 A configuração escolhida pela validação cruzada e avaliada no teste é a `recortes_negativo_r2_fechamento`
-(`notebooks/experiments/recortes_negativo_r2_fechamento.ipynb`; capítulo 11, seção 11.7):
+([recortes_negativo_r2_fechamento.ipynb](../notebooks/experiments/recortes_negativo_r2_fechamento.ipynb); capítulo 11,
+seção 11.7):
 
 | Parte | Escolha |
 |---|---|
@@ -169,11 +170,10 @@ A configuração escolhida pela validação cruzada e avaliada no teste é a `re
 | Perda | só o Dice suave, sem nenhuma regularização sobre o marcador |
 | Avaliação durante o treino | blocos de 256² com sobreposição de 1/4 |
 | Inferência final | blocos com sobreposição de 1/2 e aumento no teste (TTA): a média das saídas para as 8 combinações de rotação de 90° e espelhamento da imagem |
-
 | Treino final | as 37 imagens, por 200 épocas (capítulo 9, seção 9.4) |
 
 O aumento no teste e a sobreposição maior só mudam a inferência, não o treino: subiram o Dice de 0,8383 para 0,8402 na validação
-cruzada e de 0,8300 para 0,8333 no teste (capítulo 11). Hoje, as duas coisas estão implementadas nos notebooks, não em `src/`.
+cruzada e de 0,8300 para 0,8333 no teste (capítulo 11). As duas estão implementadas nos notebooks, não em `src/`.
 
 A forma editável do marcador vem do fechamento, que é uma operação fixa, e não de uma perda: a configuração final não usa nenhuma
 das regularizações da tese, porque elas pioraram o Dice e a editabilidade (capítulo 8, seção 8.6). O canal de fundo do Cellpose
@@ -188,29 +188,18 @@ também não é uma perda: é uma entrada fixa do ScribblePrompt.
   comparada com o ground truth e com a máscara do Cellpose, imagem por imagem (capítulo 1, seção 1.6). O marcador fechado é o
   que se entregaria a uma pessoa para edição.
 
-## Para o artigo
-
-- **Métodos:** a figura da seção 4.1, redesenhada como diagrama de blocos (Cellpose, MarkerUNet, fechamento, ScribblePrompt com
-  o canal de fundo, perda), indicando o que é congelado e o caminho do gradiente; as duas saídas, segmentação e marcador.
-- **Métodos:** o fechamento (seção 4.2), com as três propriedades e o motivo; é parte da contribuição de editabilidade.
-- **Detalhes de implementação:** o modo por recortes com blocos (seção 4.4) e a tabela da configuração final (seção 4.5).
-
 ## Referências
 
 As referências de cada bloco estão nos capítulos 5 a 8. Para o fechamento e a inferência em blocos:
 
 - Cardoso, M. J. et al. (2022). MONAI: an open-source framework for deep learning in healthcare. arXiv:2211.02701.
-  *Conferida* (seção 2.8, inferência por janela deslizante).
 - Fonseca, G. B. da (2026). *Hierarchy-Based Fuzzy Segmentation and Marker Learning*. Tese de doutorado, PUC Minas e
-  Université Gustave Eiffel. *Conferida* (seção 7.1.4, operadores morfológicos para marcadores editáveis).
+  Université Gustave Eiffel. <https://theses.hal.science/tel-05743320>.
 - Haralick, R. M.; Sternberg, S. R.; Zhuang, X. (1987). Image analysis using mathematical morphology. *IEEE Transactions on
-  Pattern Analysis and Machine Intelligence*, 9(4), 532-550. doi:10.1109/TPAMI.1987.4767941. *Conferida* (dilatação e erosão em
-  tons de cinza calculadas por máximo e mínimo).
+  Pattern Analysis and Machine Intelligence*, 9(4), 532-550. doi:10.1109/TPAMI.1987.4767941.
 - Isensee, F. et al. (2018). nnU-Net: self-adapting framework for U-Net-based medical image segmentation. arXiv:1809.10486.
-  *Conferida* (seção 2.4).
 - Maragos, P.; Schafer, R. W. (1987). Morphological filters, Part I: their set-theoretic analysis and relations to linear
   shift-invariant filters. *IEEE Transactions on Acoustics, Speech, and Signal Processing*, 35(8), 1153-1169.
-  doi:10.1109/TASSP.1987.1165259. *Conferida* (seção II-D: erosão, dilatação, abertura e fechamento de funções por
-  conjuntos comutam com a limiarização; seção III-A: o fechamento de um conjunto o contém).
+  doi:10.1109/TASSP.1987.1165259.
 - Ronneberger, O.; Fischer, P.; Brox, T. (2015). U-Net: convolutional networks for biomedical image segmentation. *MICCAI*.
-  arXiv:1505.04597. *Conferida* (seção 2 e figura 2).
+  arXiv:1505.04597.

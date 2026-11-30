@@ -35,7 +35,7 @@ resultados). Três pontos do treino importam para este trabalho (mesma fonte, se
 ## 5.2 Como ele é usado
 
 O Cellpose roda uma vez, sem nenhum ajuste de pesos, sobre as 51 imagens, no notebook de preparação dos dados
-(capítulo 3, seção 3.6), com GPU. O passo [CellposeStep](../../src/pipeline/steps/preprocessing/cellpose_step.py) chama o
+(capítulo 3, seção 3.6), com GPU. O passo [CellposeStep](../src/pipeline/steps/preprocessing/cellpose_step.py) chama o
 modelo `cpsam` do Cellpose 4.1.1 e grava duas saídas:
 
 - **`segmentation`:** a máscara de instâncias (0 = fundo, 1 a K = núcleos);
@@ -52,7 +52,7 @@ Dessas saídas, o resto do pipeline usa:
 
 O passo exige GPU e recusa um nome de modelo desconhecido. Sem essa checagem, o Cellpose 4 trocaria silenciosamente o
 modelo pedido pelo `cpsam`, com um aviso pouco claro, e a entrada do pipeline mudaria sem ninguém perceber
-([cellpose_step.py](../../src/pipeline/steps/preprocessing/cellpose_step.py), `_validate_model_name`).
+([cellpose_step.py](../src/pipeline/steps/preprocessing/cellpose_step.py), `_validate_model_name`).
 
 ## 5.3 Parâmetros
 
@@ -65,12 +65,11 @@ modelo pedido pelo `cpsam`, com um aviso pouco claro, e a entrada do pipeline mu
 | `min_size` | 15 | área mínima, em pixels, de uma instância |
 
 São os valores padrão da biblioteca. No Cellpose 4.1.1, o diâmetro funciona assim: a imagem é reescalada por
-`30 / diameter` antes da rede, e tanto `None` quanto 30 significam "não reescalar" (conferido no código da biblioteca, versão
-4.1.1).
+`30 / diameter` antes da rede, e tanto `None` quanto 30 significam "não reescalar" (código da biblioteca, versão 4.1.1).
 
 **Por que esses valores.** Quatro configurações foram comparadas nas 37 imagens de treino, sempre contra o GT atual
-([cellpose_parametros_treino.csv](../estudo/resultados/cellpose_parametros_treino.csv), execução de 2026-10-02 num Colab com
-GPU T4, commit `64a624f`):
+([cellpose_parametros_treino.csv](resultados/cellpose_parametros_treino.csv), execução num Colab com GPU T4, commit
+`64a624f`):
 
 | Configuração | Dice médio | Precisão | Revocação | Instâncias / núcleos do GT | Tempo por imagem |
 |---|---|---|---|---|---|
@@ -93,8 +92,8 @@ Duas leituras:
 
 Com esses parâmetros, a máscara binária do Cellpose tem Dice médio de **0,845** no treino (desvio 0,030, pior imagem 0,768) e
 **0,837** no teste (desvio 0,033, pior imagem 0,755), medidos imagem por imagem contra o GT binário (capítulo 3, seção 3.4).
-Nas três imagens em 20×, o Dice do Cellpose fica um pouco abaixo da média, cerca de 0,01 a menos
-([08-pendencias.md, PD-24](../estudo/08-pendencias.md#pd-24)).
+Nas três imagens em 20×, o Dice do Cellpose fica um pouco abaixo da média, cerca de 0,01 a menos; nelas os núcleos têm
+cerca de 12 px de diâmetro, contra cerca de 22 px nas imagens em 40× (capítulo 3).
 
 Esse é o número que o pipeline precisa superar (capítulo 2, seção 2.5). Toda tabela de resultados traz o Cellpose na mesma
 linha, imagem por imagem, e o teste estatístico é pareado (capítulo 9).
@@ -109,20 +108,10 @@ A diferença medida entre treino e teste é pequena (0,845 contra 0,837), mas os
 escala (capítulo 3), e não há como separar os efeitos. Hipótese a medir: o tamanho desse efeito. Uma forma seria comparar com
 um modelo do Cellpose que não viu o MoNuSeg.
 
-## Para o artigo
-
-- **Métodos:** seção 5.1 em um parágrafo (o Cellpose, os fluxos e a versão SAM), seção 5.2 (usado congelado, uma vez) e a
-  tabela de parâmetros da seção 5.3.
-- **Resultados ou material suplementar:** a comparação de parâmetros. Mostra que os padrões da biblioteca já são a melhor
-  escolha entre as testadas, e com isso a linha de base não foi enfraquecida.
-- **Resultados:** a linha de base da seção 5.4, em toda tabela.
-- **Limitações:** o Cellpose-SAM foi treinado com as imagens de treino do MoNuSeg (seção 5.4).
-
 ## Referências
 
-- Kirillov, A. et al. (2023). Segment anything. *ICCV*. arXiv:2304.02643. *Conferida* (título e autores).
+- Kirillov, A. et al. (2023). Segment anything. *ICCV*. arXiv:2304.02643.
 - Pachitariu, M.; Rariden, M.; Stringer, C. (2025). Cellpose-SAM: superhuman generalization for cellular segmentation.
-  *bioRxiv*, doi:10.1101/2025.04.28.651001. *Conferida* (resumo, figura 1, métodos e descrição dos conjuntos de dados).
+  *bioRxiv*, doi:10.1101/2025.04.28.651001.
 - Stringer, C.; Wang, T.; Michaelos, M.; Pachitariu, M. (2021). Cellpose: a generalist algorithm for cellular segmentation.
-  *Nature Methods*, 18, 100-106. *Conferida* a versão de pré-publicação (bioRxiv, doi:10.1101/2020.02.02.931238, em
-  `docs/papers/cellpose.pdf`); autores, volume e páginas da versão publicada *a conferir*.
+  *Nature Methods*, 18, 100-106. Versão de pré-publicação: bioRxiv, doi:10.1101/2020.02.02.931238.
