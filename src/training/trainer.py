@@ -85,6 +85,10 @@ class Trainer:
     internos** de ``MarkerNet`` ou da rede final — apenas consome o pipeline
     já configurado.
 
+    Um callback pode encerrar o treino antes do fim marcando
+    ``trainer.stop_training = True``; o :class:`~src.training.training_loop.TrainingLoop`
+    para ao fim da época corrente.
+
     Uso típico::
 
         trainer = Trainer(
@@ -143,11 +147,12 @@ class Trainer:
         self.prediction_key = prediction_key
         self.distance_map_key = distance_map_key
         self.ground_truth_key = ground_truth_key
+        self.stop_training = False
 
         if isinstance(self.loss_composer, nn.Module):
             self.loss_composer.to(self.device)
 
-        logger.info(f"[Trainer] Initialized on {self.device}")
+        logger.debug(f"[Trainer] Initialized on {self.device}")
 
     def train_step(self, batch: Dict[str, Any]) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Executa um passo completo de treinamento para um batch.
@@ -170,6 +175,7 @@ class Trainer:
         """
         data = self._to_device(batch)
 
+        self._set_pipeline_training_mode(True)
         self.optimizer.zero_grad()
         data = self.training_pipeline.run(data, verbose=False)
 
@@ -206,6 +212,7 @@ class Trainer:
             KeyError: Se alguma chave esperada pelo cálculo da loss estiver ausente.
         """
         data = self._to_device(batch)
+        self._set_pipeline_training_mode(False)
         data = self.training_pipeline.run(data, verbose=False)
 
         loss, loss_log = self._compute_loss(data)
@@ -238,6 +245,13 @@ class Trainer:
         gt_masks = data[self.ground_truth_key]
         markers = data.get("markers")
         return self.loss_composer(prediction, distance_maps, gt_masks, markers=markers)
+
+    def _set_pipeline_training_mode(self, training: bool) -> None:
+        """Propaga o modo treino/avaliação aos passos que o suportam."""
+        for step in self.training_pipeline.steps:
+            set_training = getattr(step, "set_training", None)
+            if set_training is not None:
+                set_training(training)
 
     def _to_device(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Move tensores do dicionário para o device configurado.

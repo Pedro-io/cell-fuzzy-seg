@@ -4,8 +4,8 @@ Este passo recebe o dicionário de dados já enriquecido pelos Steps anteriores
 (ex. Cellpose, RGBA, DistanceMap) e delega a gravação em disco ao
 :class:`~src.io.output_writer.OutputWriter`. Ele é o ponto de entrada canônico
 para persistir o pré-processamento **uma única vez** por imagem, permitindo que
-os notebooks de treino (ex. ``experiment_3.ipynb``) carreguem os resultados já
-processados sem recomputar o Cellpose a cada experimento.
+o treino carregue os resultados já processados
+(:mod:`src.data.load.preprocessed_dataset`) sem recomputar o Cellpose a cada experimento.
 
 Contrato de persistência:
 
@@ -37,14 +37,16 @@ class SaveResultsStep(PipelineStep):
         output_dir: Diretório base onde as chaves serão persistidas
             (ex.: ``data_source/MoNuSegPreprocessed/train``).
         keys: Lista de chaves a persistir. Padrão: as chaves produzidas pelo
-            pré-processamento (``image``, ``segmentation``, ``rgba``,
-            ``ground_truth`` e ``distance_map``).
+            pré-processamento (``image``, ``segmentation``, ``cellpose_prob``, ``rgba``,
+            ``ground_truth`` e ``distance_map``). O ``cellpose_prob`` é salvo mesmo quando o
+            alpha do ``rgba`` é a máscara binária, para que a outra variante possa ser montada
+            sem rodar o Cellpose de novo.
         writer: Instância de :class:`~src.io.output_writer.OutputWriter` que
             executa a gravação em disco.
         name: Identificador deste passo no pipeline.
     """
 
-    DEFAULT_KEYS = ["image", "segmentation", "rgba", "ground_truth", "distance_map"]
+    DEFAULT_KEYS = ["image", "segmentation", "cellpose_prob", "rgba", "ground_truth", "distance_map"]
 
     def __init__(
         self,
@@ -65,7 +67,7 @@ class SaveResultsStep(PipelineStep):
         self.output_dir = output_dir
         self.keys = list(keys) if keys is not None else list(self.DEFAULT_KEYS)
         self.writer = OutputWriter(output_dir)
-        logger.info(f"[{self.name}] Persistindo em: {output_dir}")
+        logger.debug(f"[{self.name}] Persistindo em: {output_dir}")
 
     def forward(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Persiste as chaves configuradas do dicionário e devolve o dicionário intacto.

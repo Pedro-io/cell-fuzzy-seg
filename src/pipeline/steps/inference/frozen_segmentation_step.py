@@ -24,17 +24,19 @@ class FrozenSegmentationStep(PipelineStep):
     **Não implementa** a arquitetura da rede final — apenas a recebe e a executa.
     **Não realiza** backward nem otimização.
 
-    Diferente do :class:`MarkerStep` (orientado à inferência), este passo mantém
-    o grafo computacional diferenciável intacto para permitir a backpropagation
-    posterior pelo Trainer. Por isso, a rede final é colocada em modo
-    ``train()``: os modos ``train()``/``eval()`` das redes são gerenciados por
-    este pipeline de treinamento (e não pelo Trainer), à semelhança de como o
-    :class:`MarkerStep` força ``eval()`` no contexto de inferência.
+    Como o :class:`MarkerStep`, este passo mantém o grafo computacional
+    diferenciável intacto para permitir a backpropagation posterior pelo
+    Trainer. Por isso, a rede final é colocada em modo ``train()``: os modos
+    ``train()``/``eval()`` das redes são gerenciados pelos passos do pipeline
+    (e não pelo Trainer).
 
     Atributos:
         final_network: Rede final de segmentação (implementação de
             :class:`BaseFinalSegmentation`).
         device: Dispositivo PyTorch para inferência (cpu ou cuda).
+        negative_key: Chave de ``data`` com um canal negativo fixo, repassado à
+            rede final como ``"negative"`` (``None``: nenhum).
+        markers_key: Chave de ``data`` com os marcadores repassados à rede final.
         name: Identificador deste passo no pipeline.
     """
 
@@ -42,7 +44,9 @@ class FrozenSegmentationStep(PipelineStep):
         self,
         final_network: Optional[BaseFinalSegmentation] = None,
         device: Optional[str] = None,
+        negative_key: Optional[str] = None,
         name: str = "FrozenSegmentationStep",
+        markers_key: str = "markers",
     ):
         """Inicializa o FrozenSegmentationStep.
 
@@ -50,10 +54,19 @@ class FrozenSegmentationStep(PipelineStep):
             final_network: Rede final de segmentação. Se None, a execução
                 levanta erro ao tentar gerar a segmentação.
             device: Dispositivo PyTorch. Se None, usa GPU se disponível.
+            negative_key: Chave de ``data`` com um canal negativo fixo (por
+                exemplo, ``"cellpose_negative"``). A rede final precisa aceitar a
+                chave ``"negative"`` (como a ``ScribblePromptingNetwork``).
+                ``None``: nenhum negativo é repassado.
             name: Identificador deste passo no pipeline.
+            markers_key: Chave de ``data`` com os marcadores (padrão ``"markers"``,
+                a saída do MarkerStep; ``"markers_closed"`` para os marcadores do
+                :class:`MarkerClosingStep`).
         """
         super().__init__(name=name)
         self.final_network = final_network
+        self.negative_key = negative_key
+        self.markers_key = markers_key
 
         if device is None:
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -64,7 +77,7 @@ class FrozenSegmentationStep(PipelineStep):
             self.final_network.to(self.device)
             self.final_network.train()
 
-        logger.info(f"[{self.name}] Initialized on {self.device}")
+        logger.debug(f"[{self.name}] Initialized on {self.device}")
 
     def forward(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Executa a rede final de segmentação sobre imagem e marcadores.
@@ -72,10 +85,12 @@ class FrozenSegmentationStep(PipelineStep):
         Args:
             data: Dicionário contendo:
                 - ``"image"``: imagem de entrada (numpy ou tensor).
-                - ``"markers"``: marcadores nebulosos gerados pela MarkerNet
-                  (numpy ou tensor). São repassados à rede final como
+                - ``markers_key`` (padrão ``"markers"``): marcadores nebulosos
+                  gerados pela MarkerNet (numpy ou tensor). São repassados à rede final como
                   ``"scribbles"``, o contrato da
                   :class:`BaseFinalSegmentation`.
+                - ``negative_key`` (se configurada): canal negativo fixo,
+                  repassado como ``"negative"``.
 
         Returns:
             O mesmo dicionário ``data``, agora estendido com:
@@ -83,13 +98,17 @@ class FrozenSegmentationStep(PipelineStep):
                   segmentação final produzida pela rede.
 
         Raises:
-            KeyError: Se ``"image"`` ou ``"markers"`` estiverem ausentes em ``data``.
+            KeyError: Se ``"image"``, ``markers_key`` ou ``negative_key`` estiverem ausentes em ``data``.
             RuntimeError: Se ``final_network`` não foi fornecido ou a inferência falhar.
         """
         if "image" not in data:
             raise KeyError("Missing 'image' in data. Ensure the image is provided before FrozenSegmentationStep.")
-        if "markers" not in data:
-            raise KeyError("Missing 'markers' in data. Ensure MarkerStep runs before FrozenSegmentationStep.")
+        if self.markers_key not in data:
+            raise KeyError(
+                f"Missing '{self.markers_key}' in data. Ensure MarkerStep runs before FrozenSegmentationStep."
+            )
+        if self.negative_key is not None and self.negative_key not in data:
+            raise KeyError(f"Missing '{self.negative_key}' in data (negative_key of {self.name}).")
 
         if self.final_network is None:
             raise RuntimeError(
@@ -98,7 +117,9 @@ class FrozenSegmentationStep(PipelineStep):
 
         try:
             # Contrato da rede final: dict com image + scribbles (marcadores).
-            inputs = {"image": data["image"], "scribbles": data["markers"]}
+            inputs = {"image": data["image"], "scribbles": data[self.markers_key]}
+            if self.negative_key is not None:
+                inputs["negative"] = data[self.negative_key]
             # Sem torch.no_grad(): o grafo computacional deve permanecer
             # diferenciável para permitir backpropagation durante o treinamento.
             segmentation = self.final_network(inputs)

@@ -1,6 +1,9 @@
-from typing import Any, Dict
+import os
+from typing import Any, Dict, Optional
 
+import numpy as np
 from cellpose import core, models
+from scipy.special import expit
 
 from src.utils.logger import logger
 
@@ -16,7 +19,7 @@ class CellposeStep(PipelineStep):
     Atributos:
         model: Instância carregada de ``CellposeModel`` usando inferência na GPU.
         batch_size: Número de imagens processadas por batch de inferência.
-        diam_mean: Diâmetro estimado dos objetos passado ao Cellpose.
+        diam_mean: Diâmetro dos objetos passado ao ``eval`` do Cellpose (``None``: sem reescala).
         cellprob_threshold: Limiar de probabilidade celular para seleção da máscara.
         flow_threshold: Limiar de fluxo para rastreamento do Cellpose.
         min_size: Tamanho mínimo de objeto a ser mantido na máscara final.
@@ -26,65 +29,71 @@ class CellposeStep(PipelineStep):
         self, batch_size: int = 8,
         name: str = "CellposeStep",
         pretrained_model: str = "cpsam",
-        diam_mean: float = 30.0,
+        diam_mean: Optional[float] = None,
         cellprob_threshold: float = 0.0,
-        flow_threshold: float = 0.2,
-        min_size: int = 4
+        flow_threshold: float = 0.4,
+        min_size: int = 15
         ) -> None:
         """Cria um CellposeStep e verifica a disponibilidade da GPU.
 
         Args:
             batch_size: Número de imagens por batch de inferência.
             name: Identificador deste passo no pipeline.
-            pretrained_model: Nome do modelo pré-treinado do Cellpose a carregar
-                (ex.: ``"cyto"``, ``"cyto3"``, ``"nuclei"``, ``"cpsam"``).
-                Se o nome não estiver na lista de modelos conhecidos do Cellpose,
-                um aviso é registrado — o Cellpose cairia silenciosamente no
-                modelo default, degradando o canal alpha do RGBA (investigação,
-                P9).
-            diam_mean: Diâmetro médio das células para segmentação.
-            cellprob_threshold: Limiar aplicado à probabilidade celular do Cellpose.
-            flow_threshold: Limiar aplicado às saídas de fluxo do Cellpose.
-            min_size: Tamanho mínimo de instância a ser mantido na máscara de segmentação.
+            pretrained_model: Nome de um modelo do Cellpose (no Cellpose 4, ``"cpsam"`` ou um
+                modelo registrado pelo usuário) ou caminho de um arquivo de modelo. Um nome
+                desconhecido levanta ``ValueError``.
+            diam_mean: Diâmetro típico dos núcleos, em pixels. O Cellpose reescala a imagem por
+                ``30 / diam_mean`` antes da rede; ``None`` (padrão) ou ``30`` não reescalam. No
+                MoNuSeg, reescalar pelo diâmetro medido (~22 px em 40×) quase não muda o Dice e
+                dobra o tempo.
+            cellprob_threshold: Limiar do logit de probabilidade celular (0 equivale a 0,5).
+            flow_threshold: Erro máximo de fluxo aceito por máscara; valores menores descartam mais
+                máscaras. O padrão (0,4, o da biblioteca) achou mais núcleos que valores menores.
+            min_size: Tamanho mínimo, em pixels, de uma instância na máscara (padrão 15, o da
+                biblioteca).
 
         Raises:
+            ValueError: Se ``pretrained_model`` não for um modelo conhecido nem um arquivo existente.
             RuntimeError: Se uma GPU compatível com CUDA não estiver disponível.
         """
         super().__init__(name=name)
+        self._validate_model_name(pretrained_model)
+
         if not core.use_gpu():
             raise RuntimeError("GPU is required but not available.")
 
-        self._warn_if_model_unavailable(pretrained_model)
-
-        self.model = models.CellposeModel(gpu=True, pretrained_model=pretrained_model, diam_mean=diam_mean)
+        self.model = models.CellposeModel(gpu=True, pretrained_model=pretrained_model)
         self.batch_size = batch_size
         self.diam_mean = diam_mean
         self.cellprob_threshold = cellprob_threshold
         self.flow_threshold = flow_threshold
         self.min_size = min_size
-        logger.info(f"[CellposeStep] Running on GPU (model={pretrained_model})")
+        logger.debug(f"[CellposeStep] Running on GPU (model={pretrained_model})")
 
     @staticmethod
-    def _warn_if_model_unavailable(pretrained_model: str) -> None:
-        """Registra um aviso se o modelo solicitado não for conhecido do Cellpose.
+    def _validate_model_name(pretrained_model: str) -> None:
+        """Levanta ``ValueError`` se o Cellpose não conhecer o modelo solicitado.
 
-        O Cellpose cai silenciosamente para o modelo default quando o nome
-        solicitado não é encontrado; este aviso torna a degradação explícita.
+        Segue a mesma regra do ``CellposeModel`` (``cellpose/models.py``, v4.1.1): o nome é aceito
+        se for um arquivo existente ou se estiver em ``MODEL_NAMES + get_user_models()``. Fora
+        disso, a biblioteca usaria o ``cpsam`` e só registraria um aviso, que ainda mostra o
+        caminho do modelo padrão em vez do nome pedido.
 
         Args:
-            pretrained_model: Nome do modelo solicitado.
+            pretrained_model: Nome ou caminho do modelo solicitado.
+
+        Raises:
+            ValueError: Se o modelo não for conhecido nem existir como arquivo.
         """
-        try:
-            from cellpose.models import MODEL_LIST
-        except (ImportError, AttributeError):
+        if os.path.exists(pretrained_model):
             return
 
-        if pretrained_model not in MODEL_LIST:
-            logger.warning(
-                f"[CellposeStep] Modelo '{pretrained_model}' não está na lista "
-                f"de modelos conhecidos do Cellpose ({MODEL_LIST}). O Cellpose "
-                f"pode cair no modelo default, degradando a segmentação inicial "
-                f"(canal alpha do RGBA)."
+        known = list(models.MODEL_NAMES) + list(models.get_user_models())
+        if pretrained_model not in known:
+            raise ValueError(
+                f"[CellposeStep] Modelo do Cellpose desconhecido: {pretrained_model!r}. "
+                f"Modelos disponíveis: {known}. Informe um desses nomes ou o caminho de um "
+                f"arquivo de modelo."
             )
 
     def forward(self, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -97,18 +106,23 @@ class CellposeStep(PipelineStep):
         Returns:
             O mesmo dicionário ``data`` com chaves adicionadas:
                 - ``"segmentation"``: array da máscara de instâncias com formato ``(H, W)``.
-                - ``"flows"``: saídas do campo de fluxo do Cellpose.
-                - ``"styles"``: vetores de estilo do Cellpose.
+                - ``"cellpose_prob"``: probabilidade de cada pixel ser célula, ``float16``
+                  ``(H, W)`` em ``[0, 1]``. É a sigmoide do mapa ``flows[2]`` do Cellpose, que é
+                  um logit (a rede é treinada com ``BCEWithLogitsLoss``); por isso
+                  ``cellprob_threshold=0`` corresponde a probabilidade 0,5. A máscara final não
+                  sai só deste mapa: ela também depende dos fluxos, do ``flow_threshold`` e do
+                  ``min_size``.
 
         Raises:
             KeyError: Se a chave ``"image"`` estiver ausente em ``data``.
+            ValueError: Se o mapa de probabilidade não tiver o formato da máscara.
         """
         if "image" not in data:
             raise KeyError("Input data must contain 'image'")
 
         image = data["image"]
 
-        masks, flows, styles = self.model.eval(
+        masks, flows, _styles = self.model.eval(
             image,
             batch_size=self.batch_size,
             diameter=self.diam_mean,
@@ -117,8 +131,14 @@ class CellposeStep(PipelineStep):
             min_size=self.min_size,
         )
 
+        cellprob_logit = np.asarray(flows[2])
+        if cellprob_logit.shape != masks.shape:
+            raise ValueError(
+                f"[CellposeStep] Mapa de probabilidade com formato {cellprob_logit.shape}, "
+                f"diferente da máscara {masks.shape}."
+            )
+
         data["segmentation"] = masks
-        data["flows"] = flows
-        data["styles"] = styles
+        data["cellpose_prob"] = expit(cellprob_logit).astype(np.float16)
 
         return data

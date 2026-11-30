@@ -50,6 +50,10 @@ class TrainingLoop:
             Padrão: 1 (valida em todas as épocas, se ``val_loader`` existir).
         log_every: Intervalo (em épocas) entre logs de progresso. Padrão: 1.
 
+    Callbacks podem acrescentar métricas numéricas ao ``val_metrics`` da época em
+    ``on_epoch_end`` (ex.: o ``BestModelCallback`` acrescenta o Dice de validação); elas entram na
+    linha de progresso.
+
     Raises:
         ValueError: Se ``validate_every`` ou ``log_every`` não forem positivos.
     """
@@ -86,7 +90,10 @@ class TrainingLoop:
                 - ``"train_terms"``: dict ``{termo: lista de médias por época}``
                   para os termos de perda do treino;
                 - ``"val_terms"``: dict ``{termo: lista de médias por época}``
-                  para os termos de perda da validação executada.
+                  para os termos de perda da validação executada;
+                - ``"epochs_run"``: número de épocas executadas (menor que
+                  ``num_epochs`` quando um callback pede a parada com
+                  ``trainer.stop_training = True``).
 
             Observação: quando ``validate_every > 1``, as listas ``"val_loss"`` e
             ``"val_terms"`` possuem menos entradas do que ``"train_loss"`` — elas
@@ -97,7 +104,10 @@ class TrainingLoop:
             "val_loss": [],
             "train_terms": {},
             "val_terms": {},
+            "epochs_run": 0,
         }
+        if hasattr(self.trainer, "stop_training"):
+            self.trainer.stop_training = False
 
         for epoch in range(1, self.num_epochs + 1):
             train_loss, train_terms = self._run_epoch(self.train_loader, training=True)
@@ -119,6 +129,11 @@ class TrainingLoop:
 
             if epoch % self.log_every == 0:
                 self._log_epoch(epoch, train_metrics, val_metrics)
+
+            history["epochs_run"] = epoch
+            if getattr(self.trainer, "stop_training", False):
+                logger.info(f"[TrainingLoop] Parada pedida por um callback na época {epoch}.")
+                break
 
         return history
 
@@ -203,5 +218,9 @@ class TrainingLoop:
 
         if val_metrics is not None:
             message += f" | val_loss={val_metrics['loss']:.4f}"
+            for key, value in val_metrics.items():
+                if key in ("loss", "terms") or not isinstance(value, (int, float)):
+                    continue
+                message += f" | {key}={value:.4f}" if isinstance(value, float) else f" | {key}={value}"
 
         logger.info(message)

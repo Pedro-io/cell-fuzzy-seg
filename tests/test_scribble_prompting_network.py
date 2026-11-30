@@ -58,7 +58,9 @@ def fake_prepare_inputs(inputs):
     scribbles = inputs.get("scribbles")
     if scribbles is None:
         scribbles = torch.zeros(img.shape[0], 2, *img.shape[-2:], device=img.device)
-    mask = torch.zeros_like(img)
+    mask = inputs.get("mask_input")
+    if mask is None:
+        mask = torch.zeros_like(img)
     return torch.cat([img, box, scribbles, mask], dim=1)
 
 
@@ -246,3 +248,192 @@ def test_gradient_flows_through_sharpened_scribbles(fake_scribbleprompt):
 
     assert scribbles.grad is not None
     assert scribbles.grad.abs().sum() > 0
+
+
+def test_positive_mode_zeroes_negative_and_cuts_below_threshold(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive", positive_threshold=0.5)
+    scribbles = torch.tensor([[[[0.0, 0.01, 0.5, 0.75, 0.9, 1.0]]]])
+
+    s = net._prepare_scribbles(scribbles, torch.device("cpu"))
+
+    assert torch.equal(s[0, 1], torch.zeros(1, 6))                 # sem canal negativo
+    assert torch.equal(s[0, 0, 0, :3], torch.zeros(3))              # exatamente zero até τ
+    assert torch.allclose(s[0, 0, 0, 3:], torch.tensor([0.5, 0.8, 1.0]))  # (s − τ)/(1 − τ)
+
+
+def test_positive_mode_gradient_flows_only_above_threshold(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive", positive_threshold=0.5)
+    scribbles = torch.tensor([[[[0.2, 0.8]]]], requires_grad=True)
+
+    net._prepare_scribbles(scribbles, torch.device("cpu"))[:, 0].sum().backward()
+
+    assert torch.allclose(scribbles.grad, torch.tensor([[[[0.0, 2.0]]]]))  # 1/(1 − τ) acima de τ
+
+
+def test_scribble_options_are_validated_at_construction(fake_scribbleprompt):
+    with pytest.raises(ValueError, match="scribble_mode"):
+        ScribblePromptingNetwork(scribble_mode="negative")
+    with pytest.raises(ValueError, match="positive_threshold"):
+        ScribblePromptingNetwork(scribble_mode="positive", positive_threshold=1.0)
+
+
+def test_input_size_sets_the_network_resolution(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(input_size=(256, 256), resize_output=False)
+    seen = []
+    net.unet.register_forward_hook(lambda module, inputs, output: seen.append(tuple(inputs[0].shape[-2:])))
+
+    mask = net({"image": torch.rand(1, 1, 64, 64), "scribbles": torch.rand(1, 1, 64, 64)})
+
+    assert net.input_size == (256, 256)
+    assert seen == [(256, 256)] and mask.shape[-2:] == (256, 256)
+    assert ScribblePromptingNetwork().input_size == (128, 128)     # padrão do pacote
+
+
+def test_input_size_must_be_divisible_by_16(fake_scribbleprompt):
+    with pytest.raises(ValueError, match="divisíveis por 16"):
+        ScribblePromptingNetwork(input_size=(250, 256))
+
+
+def _unet_input(net, data):
+    """Entrada (N, 5, h, w) que chega à UNet: [img, caixa, positivo, negativo, máscara]."""
+    seen = {}
+    handle = net.unet.register_forward_hook(lambda module, args, out: seen.setdefault("x", args[0].detach()))
+    try:
+        net(data)
+    finally:
+        handle.remove()
+    return seen["x"]
+
+
+def test_fixed_negative_replaces_the_mode_negative_channel(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive", positive_threshold=0.5)
+    scribbles = torch.full((1, 1, 128, 128), 0.75)
+    negative = torch.zeros(1, 1, 128, 128)
+    negative[..., :64] = 1.0
+
+    x = _unet_input(net, {"image": torch.rand(1, 1, 128, 128), "scribbles": scribbles, "negative": negative})
+
+    assert torch.allclose(x[:, 2], torch.full((1, 128, 128), 0.5))   # positivo: (0,75 − τ)/(1 − τ)
+    assert torch.equal(x[:, 3:4], negative)                          # negativo: o canal fixo
+
+
+def test_fixed_negative_keeps_the_gradient_to_the_scribbles(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive", positive_threshold=0.5)
+    scribbles = torch.full((1, 1, 32, 32), 0.8, requires_grad=True)
+
+    net({"image": torch.rand(1, 1, 32, 32), "scribbles": scribbles, "negative": np.ones((32, 32), np.float32)}).sum().backward()
+
+    assert scribbles.grad is not None and scribbles.grad.abs().sum() > 0
+
+
+def test_fixed_negative_must_match_the_positive_shape(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive")
+
+    with pytest.raises(ValueError, match="negativo"):
+        net({"image": torch.rand(1, 1, 32, 32), "scribbles": torch.rand(1, 1, 32, 32),
+             "negative": torch.ones(1, 1, 16, 16)})
+
+
+def test_scribble_channels_shows_what_the_mode_produces(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive", positive_threshold=0.5)
+
+    channels = net.scribble_channels(torch.tensor([[[[0.25, 0.75]]]]))
+
+    assert channels.shape == (1, 2, 1, 2)
+    assert torch.allclose(channels[0, 0, 0], torch.tensor([0.0, 0.5]))
+    assert torch.equal(channels[0, 1], torch.zeros(1, 2))
+
+
+def _fake_origin(monkeypatch, content, fail_after_write=False):
+    """Substitui o download por uma escrita local de ``content`` e fixa o SHA-256 esperado de ``b"pesos"``."""
+    import hashlib
+    import urllib.request
+
+    calls = []
+
+    def fake_urlretrieve(url, dest):
+        calls.append(url)
+        with open(dest, "wb") as f:
+            f.write(content)
+        if fail_after_write:
+            raise ConnectionError("conexão caiu")
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", fake_urlretrieve)
+    monkeypatch.setitem(ScribblePromptingNetwork.CHECKPOINT_SHA256, "v1", hashlib.sha256(b"pesos").hexdigest())
+    return calls
+
+
+def test_download_checks_the_hash_and_reuses_a_verified_file(monkeypatch, tmp_path):
+    calls = _fake_origin(monkeypatch, b"pesos")
+
+    path = ScribblePromptingNetwork.download_checkpoint(str(tmp_path))
+    again = ScribblePromptingNetwork.download_checkpoint(str(tmp_path))
+
+    assert path == again and open(path, "rb").read() == b"pesos"
+    assert len(calls) == 1                                     # a segunda chamada não baixa
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_rejects_a_different_file_and_leaves_nothing(monkeypatch, tmp_path):
+    _fake_origin(monkeypatch, b"outro arquivo")
+
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        ScribblePromptingNetwork.download_checkpoint(str(tmp_path))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_interrupted_download_leaves_no_checkpoint(monkeypatch, tmp_path):
+    _fake_origin(monkeypatch, b"pes", fail_after_write=True)
+
+    with pytest.raises(ConnectionError):
+        ScribblePromptingNetwork.download_checkpoint(str(tmp_path))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_existing_corrupted_checkpoint_raises_instead_of_being_used(monkeypatch, tmp_path):
+    calls = _fake_origin(monkeypatch, b"pesos")
+    (tmp_path / "ScribblePrompt_unet_v1_nf192_res128.pt").write_bytes(b"pela metade")
+
+    with pytest.raises(RuntimeError, match="Apague o arquivo"):
+        ScribblePromptingNetwork.download_checkpoint(str(tmp_path))
+    assert calls == []
+
+
+def test_one_interaction_is_the_default_and_matches_a_single_pass(fake_scribbleprompt):
+    data = {"image": torch.rand(1, 1, 128, 128), "scribbles": torch.rand(1, 1, 128, 128)}
+    default = ScribblePromptingNetwork(scribble_mode="positive")
+    single = ScribblePromptingNetwork(scribble_mode="positive", n_interactions=1)
+    single.unet.load_state_dict(default.unet.state_dict())
+
+    assert default.n_interactions == 1
+    assert torch.equal(default(data), single(data))
+    assert torch.equal(_unet_input(default, data)[:, 4], torch.zeros(1, 128, 128))   # mask_input vazio
+
+
+def test_second_interaction_receives_the_first_logits_as_mask_input(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive", n_interactions=2)
+    data = {"image": torch.rand(1, 1, 128, 128), "scribbles": torch.rand(1, 1, 128, 128)}
+    seen = []
+    handle = net.unet.register_forward_hook(lambda m, args, out: seen.append((args[0].detach(), out.detach())))
+    net(data)
+    handle.remove()
+
+    assert len(seen) == 2
+    assert torch.equal(seen[0][0][:, 4], torch.zeros(1, 128, 128))
+    assert torch.allclose(seen[1][0][:, 4:5], seen[0][1])                              # logits da 1ª passada
+
+
+def test_gradient_flows_through_all_interactions(fake_scribbleprompt):
+    net = ScribblePromptingNetwork(scribble_mode="positive", n_interactions=3)
+    scribbles = torch.full((1, 1, 32, 32), 0.8, requires_grad=True)
+
+    net({"image": torch.rand(1, 1, 32, 32), "scribbles": scribbles}).sum().backward()
+
+    assert scribbles.grad is not None and scribbles.grad.abs().sum() > 0
+
+
+def test_n_interactions_is_validated(fake_scribbleprompt):
+    with pytest.raises(ValueError, match="n_interactions"):
+        ScribblePromptingNetwork(n_interactions=0)
+    with pytest.raises(ValueError, match="n_interactions"):
+        ScribblePromptingNetwork(n_interactions=1.5)
